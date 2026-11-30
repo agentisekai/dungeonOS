@@ -1,0 +1,60 @@
+{
+ "source_sha256": "23c94a84854cad407500ed778c985ac079e20d6ee29bca2efa18b47cab78e5c8",
+ "pieces": [
+  {
+   "id": "N1",
+   "text": "# Rain barrel pilot: field notes (made-up example)",
+   "sha256": "8b840b18c0bd3c1bc57490bbe77f408d47cb8a9daa543c6d77c76f535719a0f8"
+  },
+  {
+   "id": "N2",
+   "text": "These notes are invented for this example. No real project, place or person is described.",
+   "sha256": "bf50a64ce700ff2ebc2772f10a9a1821fe26de91c608fb630244a6137fa8eef7"
+  },
+  {
+   "id": "N3",
+   "text": "The pilot ran for 9 weeks at twelve garden plots.",
+   "sha256": "16e933fa13a02f0b8f05cb57ea40ff1498798d03ae1208311cfb7a66418c8493"
+  },
+  {
+   "id": "N4",
+   "text": "Each plot got one 200-litre barrel fed from a shed roof.",
+   "sha256": "91b2a7e15947517a36321fefcfb018d7cfb8dc5919da665c9789dd1dcd57b75a"
+  },
+  {
+   "id": "N5",
+   "text": "The twelve barrels and fittings cost $4,300 in total.",
+   "sha256": "e43996e0cca3aa28a13741b6b402041523331f0f2b8b7491f0cf7daed75009b5"
+  },
+  {
+   "id": "N6",
+   "text": "Barrels cost $3,360 and fittings cost $840.",
+   "sha256": "d448a0942e5a83d89385248cb486d4d3439c292d286763988aee5314a6882d81"
+  },
+  {
+   "id": "N7",
+   "text": "Mains water use at the plots fell by about 18% compared with the same weeks a year earlier.",
+   "sha256": "a690b27b8dfe68259e7fc79afd9cbaccfce178d37af254001b01daffe24ec084"
+  },
+  {
+   "id": "N8",
+   "text": "Two barrels leaked at the tap and were resealed in week 3.",
+   "sha256": "99d76872577d6e9137b9f9be0956139727ee406e3396986158ac25f49c639ee2"
+  },
+  {
+   "id": "N9",
+   "text": "Gardeners at 10 of the 12 plots said they would keep the barrel.",
+   "sha256": "88390ee57e805d1a22aa04a80513864207e5da10cd6fe25c7ddaf2e0773ba818"
+  },
+  {
+   "id": "N10",
+   "text": "One plot asked for a second barrel.",
+   "sha256": "b08ed47f49fcd3c9e9ce61f39a887ca265d866eadbc242fa9393cede622b9626"
+  },
+  {
+   "id": "N11",
+   "text": "No barrel overflowed after the diverters were fitted in week 2.",
+   "sha256": "52d89227bdde284c50d84eadc1dca32135821f40082fee2ffed0a2399937ca66"
+  }
+ ]
+}

@@ -65,7 +65,7 @@ on your own model and tells you which ones clear on your machine.
 To check that an install runs this code: `python3 tools/verify_install.py ~/dungeonos` compares it with this
 repository file by file.
 
-**[dungeonos-gates](https://github.com/agentisekai/dungeonos-gates)**: the lock library, with the quote lock by
+**[dungeonos-gates](https://github.com/agentisekai/dungeonos-gates)** (bundled here in [`gates/`](gates/), and also its own repository): the lock library, with the quote lock by
 fingerprint, as one dependency-free Python file, a small command line, and a plugin for Claude Code and Codex.
 A source is cut into fingerprinted pieces; an agent points at pieces by id; a quote that differs from the source
 by one character is refused.

@@ -1,0 +1,8 @@
+{
+  "name": "dungeonos-gates",
+  "version": "0.1.0",
+  "description": "One skill and a small command line: cut a source into pieces, answer by piece id, and check that every quote is a real piece of the source, word for word. Python 3.10+, no dependencies.",
+  "author": { "name": "agentIsekai" },
+  "license": "MIT OR Apache-2.0",
+  "keywords": ["quotes", "verification", "gates", "locks"]
+}

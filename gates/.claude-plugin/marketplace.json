@@ -1,0 +1,12 @@
+{
+  "name": "dungeonos-gates",
+  "description": "The dungeonos-gates plugin, installable straight from this repository.",
+  "owner": { "name": "agentIsekai" },
+  "plugins": [
+    {
+      "name": "dungeonos-gates",
+      "source": "./",
+      "description": "Check that every quote an agent takes from a source is a real piece of that source, word for word."
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+[
+ {
+  "path": "out/answer.json",
+  "kind": "json_pieces_match_store",
+  "expected": {
+   "store": "in/store.json",
+   "source": "in/pilot-notes.md",
+   "key": "picks",
+   "min": 1,
+   "max": 8
+  }
+ },
+ {
+  "path": "out/summary.json",
+  "kind": "json_recompute_check",
+  "expected": {
+   "op": "sum_field",
+   "array_key": "items",
+   "field_key": "cost",
+   "result_key": "total"
+  }
+ }
+]

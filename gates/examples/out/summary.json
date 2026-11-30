@@ -1,0 +1,13 @@
+{
+ "items": [
+  {
+   "item": "barrels",
+   "cost": 3360
+  },
+  {
+   "item": "fittings",
+   "cost": 840
+  }
+ ],
+ "total": 4200
+}

@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dungeonos-gates"
+version = "0.1.0"
+description = "Checks (locks) for agent output: a quote must be a real piece of the source, word for word."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT OR Apache-2.0" }
+authors = [{ name = "agentIsekai" }]
+dependencies = []
+
+[project.scripts]
+dungeonos-gates = "dungeonos_gates.cli:main"
+
+[tool.setuptools]
+packages = ["dungeonos_gates"]
