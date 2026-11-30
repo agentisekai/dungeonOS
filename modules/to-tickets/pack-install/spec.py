@@ -48,15 +48,24 @@ LABEL_PAGE = (
     'Example, another subject: "Paint the garden fence green." -> {{"work_item_label": "deliver"}}; '
     '"We paint it by hand today." -> {{"work_item_label": "context"}}.')
 
-BLOCK_PAGE = (
-    'Question: must one of the other work items be finished before this item can start? '
-    'In {kit}, item is this item; pieces are the other items with ids. '
-    'Say yes only when the words of this item need something another item makes. If another item needs this one, '
-    'that is not a blocker of this item. '
-    'Write {out}. No blocker: {{"has_blocker": "no"}}. Blocker: {{"has_blocker": "yes", "blockers": [{{"id": "<id>"}}]}} '
-    'Example, another subject: item "Hang the curtains on the new rail.", pieces '
-    'L5 "Fit a curtain rail." and L6 "Buy a rug." -> {{"has_blocker": "yes", "blockers": [{{"id": "L5"}}]}}; '
-    'item "Fit a curtain rail.", pieces L7 "Hang the curtains on the new rail." -> {{"has_blocker": "no"}}.')
+NEED_PAGE = (
+    'Question: to build the first work item, must the second one already exist? '
+    'In {pair}, build is the work item to build and must_exist is another work item. '
+    'Say yes only when build cannot be made or used without what must_exist makes. '
+    'Answer with the label. Write {out} as {{"needs_first": "yes"}} or {{"needs_first": "no"}}. '
+    'Example, another subject: build "Hang the curtains on the new rail.", must_exist "Fit a curtain rail." '
+    '-> {{"needs_first": "yes"}}; build "Fit a curtain rail.", must_exist "Hang the curtains on the new rail." '
+    '-> {{"needs_first": "no"}}; build "Buy a rug.", must_exist "Fit a curtain rail." -> {{"needs_first": "no"}}.')
+PAIR_SLOTS, GROUP, TIE_SLOTS = 56, 14, 8
+PP = ['%02d' % k for k in range(1, PAIR_SLOTS + 1)]
+TT = ['%02d' % k for k in range(1, TIE_SLOTS + 1)]
+TIE_PAGE = (
+    'Question: these two work items each seemed to need the other. Which one must exist first so the other can be '
+    'built? In {tie}, A and B are the two work items. Answer with the label: A, B, or neither (neither needs the other). '
+    'Write {out} as {{"comes_first": "A"}}, {{"comes_first": "B"}} or {{"comes_first": "neither"}}. '
+    'Example, another subject: A "Hang the curtains on the new rail.", B "Fit a curtain rail." -> {{"comes_first": "B"}}; '
+    'A "Fit a curtain rail.", B "Hang the curtains on the new rail." -> {{"comes_first": "A"}}; '
+    'A "Buy a rug.", B "Fit a curtain rail." -> {{"comes_first": "neither"}}.')
 
 # quest 1: the store (scripts)
 _script('store', GATHER, 'Cut the brief into fingerprinted lines',
@@ -82,25 +91,43 @@ _script('collect-labels', SLICE, 'Count the labels',
         ['out/candidates.json'] + ['out/label-%s.json' % k for k in NN], 'out/labels.json',
         keys('out/labels.json', 'labels', 'deliver', 'counts'))
 
-# quest 3: what blocks each work item (a kit script and one model room per slot, then a collecting script)
-for k in NN:
-    kit = 'out/kit-%s.txt' % k
-    _script('kit-' + k, SLICE, 'Kit for blocker slot %s' % k,
-            'write slot %s\'s work item and the other work items as a store, or EMPTY-SLOT when it is not a work '
-            'item or there is no other one.' % k, ['out/store.json', 'out/candidates.json', 'out/labels.json'], kit,
-            regex(kit, r'\A(EMPTY-SLOT\n\{"has_blocker": "no"\}|\{"source_sha256": "[0-9a-f]{64}", "item")',
-                  '{"source_sha256": "' + '0' * 64 + '", "item"'))
-for k in NN:
-    kit, out = 'out/kit-%s.txt' % k, 'out/block-%s.json' % k
-    _add('block-' + k, SLICE, BLOCK_PAGE.format(kit=kit, out=out), [kit], out,
-         [{'path': out, 'kind': 'json_one_of', 'expected': {'key': 'has_blocker', 'allowed': ['yes', 'no']}}],
-         constraints=[{'id': 'a-yes-points', 'when': {'path': out, 'key': 'has_blocker', 'equals': 'yes'},
-                       'check': {'path': out, 'kind': 'json_pieces_match_store',
-                                 'expected': {'store': kit, 'key': 'blockers', 'ids_only': True, 'min': 1,
-                                              'max': SLOTS - 1}}}])
-_script('collect-blockers', SLICE, 'Collect the blockers',
-        'collect the blocker answers into one map of work item to blockers; count asked, yes, no, empty; '
-        'refused picks are listed.', ['out/candidates.json', 'out/labels.json'] + ['out/block-%s.json' % k for k in NN],
+# quest 3: what must exist before what: one small question per ordered pair of work items (enumerated by a
+# script; all pairs of up to 8 work items, above that the pairs sharing most content words, the rest reported),
+# then scripts assemble the graph and remove implied blockers (transitive reduction)
+_script('pairs', SLICE, 'List the ordered pairs of work items',
+        'list every ordered pair (build, must exist first) of work items, at most %d; above that the pairs whose '
+        'lines share most content words, the rest listed as not asked.' % PAIR_SLOTS,
+        ['out/store.json', 'out/labels.json'], 'out/pairs.json', keys('out/pairs.json', 'pairs', 'not_asked'))
+for k in PP:
+    _script('pair-' + k, SLICE, 'Cut pair %s' % k, 'write the two lines of pair %s, or EMPTY-SLOT with its answer.' % k,
+            ['out/pairs.json'], 'out/pair-%s.txt' % k,
+            regex('out/pair-%s.txt' % k, r'\A(EMPTY-SLOT\n\{"needs_first": "no"\}|\{"build": ")', '{"build": "'))
+for k in PP:
+    pair, out = 'out/pair-%s.txt' % k, 'out/need-%s.json' % k
+    _add('need-' + k, SLICE, NEED_PAGE.format(pair=pair, out=out), [pair], out,
+         [{'path': out, 'kind': 'json_one_of', 'expected': {'key': 'needs_first', 'allowed': ['yes', 'no']}}])
+for g in range(1, PAIR_SLOTS // GROUP + 1):
+    _script('collect-needs-%d' % g, SLICE, 'Collect pair answers, group %d' % g,
+            'collect the answers of pairs %d to %d.' % (g * GROUP - GROUP + 1, g * GROUP),
+            ['out/pairs.json'] + ['out/need-%02d.json' % k for k in range(g * GROUP - GROUP + 1, g * GROUP + 1)],
+            'out/needs-%d.json' % g, keys('out/needs-%d.json' % g, 'answers'))
+NEEDS = ['out/needs-%d.json' % g for g in range(1, PAIR_SLOTS // GROUP + 1)]
+_script('ties', SLICE, 'Find pairs that said yes both ways',
+        'list the pairs whose two work items each seemed to need the other (at most %d; the rest listed as not asked).'
+        % TIE_SLOTS, ['out/store.json', 'out/labels.json', 'out/pairs.json'] + NEEDS, 'out/ties.json',
+        keys('out/ties.json', 'ties', 'not_asked'))
+for k in TT:
+    _script('tie-' + k, SLICE, 'Cut tie %s' % k, 'write the two lines of tie %s, or EMPTY-SLOT with its answer.' % k,
+            ['out/ties.json'], 'out/tie-%s.txt' % k,
+            regex('out/tie-%s.txt' % k, r'\A(EMPTY-SLOT\n\{"comes_first": "neither"\}|\{"A": ")', '{"A": "'))
+for k in TT:
+    tie, out = 'out/tie-%s.txt' % k, 'out/order-%s.json' % k
+    _add('order-' + k, SLICE, TIE_PAGE.format(tie=tie, out=out), [tie], out,
+         [{'path': out, 'kind': 'json_one_of', 'expected': {'key': 'comes_first', 'allowed': ['A', 'B', 'neither']}}])
+_script('collect-blockers', SLICE, 'Assemble the blocker graph',
+        'make the blocker map from the yes answers, keep the tie answer\'s direction for a pair that said yes both ways, '
+        'remove implied blockers (transitive reduction), mark a cycle; count asked, yes, no, unreadable, ties, not asked.',
+        ['out/labels.json', 'out/pairs.json'] + NEEDS + ['out/ties.json'] + ['out/order-%s.json' % k for k in TT],
         'out/edges.json', keys('out/edges.json', 'blocked_by', 'counts'))
 
 # quest 4: the draft and its receipt (script, read back by the quote lock against the brief)

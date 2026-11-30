@@ -46,3 +46,26 @@ def render_room_message(parts):
             + mission + '\nREAD-ONLY INPUTS:\n' + json.dumps(inputs, ensure_ascii=False)
             + '\nOUTPUT FILES: ' + json.dumps(outputs)
             + ('\nRETRY FEEDBACK (fix this gate error): ' + feedback if feedback else ''))
+
+
+def second_ask_line(detail):
+    """What a refused room is told on its next try: the check's own sentence, without the traceback around it."""
+    import re
+    text = str(detail or '').strip()
+    if not text:
+        return ''
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    said = lines[-1]
+    if 'Traceback (most recent call last)' in text:
+        # the last line of a traceback is "<Error class>: <what the check said>"
+        said = re.sub(r'^[A-Za-z_.]*(Error|Exception|Exit)\s*:?\s*', '', said) or (lines[-2] if len(lines) > 1 else said)
+    for lead in ('Offline gate rejected outputs:', 'Executor failed:', 'Artifact protocol rejected:'):
+        if said.startswith(lead):
+            said = said[len(lead):].strip()
+    if 'JSONDecodeError' in said or said in ('', 'JSONDecodeError'):
+        said = 'the answer was not one valid JSON object with a files object'
+    elif said == 'timed out' or 'timed out' in said.lower():
+        said = 'no answer arrived in time; answer more briefly'
+    said = re.sub(r'\s+', ' ', said)[:240].rstrip('. ')
+    return ('Your last answer to this room was refused. The check said: ' + said
+            + '. Answer the same question again so that this check passes.')

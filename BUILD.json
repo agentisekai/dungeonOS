@@ -1,6 +1,6 @@
 {
  "version": "0.1.0-preview.1",
- "engine_id": "1e1d0eec7f07",
+ "engine_id": "2c593753e319",
  "python_version": "3.14.10",
  "modules": [
   {
@@ -174,7 +174,7 @@
    "kind": "grill",
    "rooms": 53,
    "third_party": true,
-   "register_output": "to-tickets installed | 53 rooms (29 scripts) | worker local-main | planner local-main | restart the engine"
+   "register_output": "to-tickets installed | 163 rooms (87 scripts) | worker local-main | planner local-main | restart the engine"
   }
  ],
  "modules_left_out": [],

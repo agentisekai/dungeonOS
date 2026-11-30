@@ -19,16 +19,22 @@ dungeonOS runs a job as many small steps and checks every step before its result
 
 ## What you can use today
 
-**The preview.** One machine: Linux, or Windows 11 with WSL2, with an NVIDIA card (16 GB is what it was tested on)
-and [Ollama](https://ollama.com) with a model. You talk to **Fox**, the assistant at the front; Fox picks a tested
-module for the job, runs it in sealed rooms on your own model, and reports back. It also registers as a plugin for
-Claude Code and Codex, so an agent you already use can run the modules. How to install, what setup fetches, the one
-settings file, and how to remove it: [docs/INSTALL.md](docs/INSTALL.md).
+**The preview: a plugin for Claude Code and Codex, and a command line.** One machine: Linux, Windows 11 with WSL2, or
+an Apple silicon Mac, with [Ollama](https://ollama.com) and a model (tested with gpt-oss:20b on a 16 GB NVIDIA card).
+
+- **The plugin** makes the agent send a problem through the sealed rooms and let a local model try first, instead of
+  solving it itself. The agent steps in only where a room is refused, and picks the next path. Seven tools; the first
+  takes any request.
+- **The command line** does the same without an agent: `dungeonos run "<request>" --file <material>`. Pathfinder picks
+  the route through the installed modules, the local model answers in the rooms, every gate decides, and the result
+  comes back, or a plain report of the room that stopped it.
+
+Which model answers, which model or agent plans, and whether anything may leave your machine are settings. How to
+install, what setup fetches, the settings, and how to remove it: [docs/INSTALL.md](docs/INSTALL.md).
 
 What is in the box: `engine/` and `kernel/` (dungeonOS itself), `modules/` (each with its level, a made-up sample, its
-credits and the licence of anything it builds on), `setup.sh` and `bin/dungeonos` (install, start, stop, status,
-export, uninstall). The modules were tested with gpt-oss:20b; setup runs one Test of each module on your own model and
-tells you which ones clear on your machine.
+credits and the licence of anything it builds on), `setup.sh` and `bin/dungeonos`. Setup runs one Test of each module
+on your own model and tells you which ones clear on your machine.
 
 To check that an install runs this code: `python3 tools/verify_install.py ~/dungeonos` compares it with this
 repository file by file.
@@ -61,11 +67,13 @@ figure; answers that changed when four requests ran at once.
   file's SHA-256 so you can check what you downloaded.
 - It has been installed on a clean Ubuntu 24.04 (inside WSL2) with a 16 GB NVIDIA card and gpt-oss:20b. Other systems,
   cards and models are not proven; a smaller model may clear fewer steps.
-- Pathfinder, which builds a new path when no saved module fits, is unfinished. It is included, switched off by
-  default, and says so whenever it acts.
-- The engine's own test suite is not published and does not pass clean (2,062 passed, 34 failed on 29 November). With
-  the shipped modules' script rooms registered, the module builder's "plan with your own agent" export goes over its
-  size limit; running modules and chat are not affected.
+- Pathfinder, which picks the route and drafts rooms when nothing installed fits, is unfinished. What it drafts is
+  marked untested. With the local model as planner it is weaker than with a strong one; the planner is a setting, and
+  planning by an agent was not run for this release.
+- The engine's own test suite is not published and does not pass clean (the same 34 tests fail as before the preview
+  work; over 2,100 pass). With the shipped modules' script rooms registered, the module builder's "plan with your own
+  agent" export goes over its size limit; running modules is not affected.
+- The engine also carries a conversation page and a level viewer. They are unfinished and not part of this release.
 - No updates yet: a newer installer is run over the old one and keeps your data.
 - Scripts and locks are being moved into one shared library with kept versions.
 

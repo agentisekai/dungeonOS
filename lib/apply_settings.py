@@ -37,11 +37,14 @@ DEFAULTS = {
     'work_folders': [],            # folders Fox may read and write; empty means <home>/data/work
     'pathfinder': 'on',            # "on" or "off". On: offered when no module fits, labelled unfinished, starts on a yes
     'pathfinder_offer': True,      # False: Pathfinder starts by itself when no module fits
-    'pathfinder_planner_model': '',  # which model or agent plans for Pathfinder: a name from extra_models; empty = the room model
+    'pathfinder_planner': 'rooms',  # who plans for Pathfinder: "rooms" (small rooms on the local model), a name from pathfinder_planners, or a model name
+    'pathfinder_planners': {},     # planners that can be chosen: a command (for example a signed-in agent's command line) or a model route
+    'pathfinder_planner_sees': 'request+menu',  # what the planner is shown: "request", "request+menu" or "request+menu+documents"
+    'plugin_tools': 'default',     # what the plugin serves: "default" (Pathfinder, modules, status), "all" (adds Fox), or "full" (every engine tool)
+    'script_fixable_replies': True,  # a reply a script can put right is put right instead of refused
     'room_model': 'local-main',    # which model answers in rooms: local-main (your Ollama model) or a name from extra_models
     'reask_models': [],            # models a failed step may be re-asked on, in order: names from extra_models
     'extra_models': {},            # more model routes, by name: an Ollama model, or an agent you are signed in to
-    'planner_may_see': 'request',  # what the planner is shown. Not wired in this preview: the planner sees the request text only
     'privacy_mode': 'off',         # "on": nothing may leave this machine, whatever a module or route says
     'front_door_picker': 'module', # how Fox picks: "module" is the scripted picker; "" is the older one
     'fox_small_just_answer': True, # a job too small for a module is answered in the conversation
@@ -121,7 +124,7 @@ def build(home, settings, user):
     extra = settings.get('extra_models') or {}
     known = {'local-main', *extra}
     room = str(settings.get('room_model') or 'local-main')
-    planner = str(settings.get('pathfinder_planner_model') or '')
+    planner = str(settings.get('pathfinder_planner_model') or '')  # the earlier name of this setting, still read
     reask = [str(name) for name in settings.get('reask_models') or []]
     for name in [room, *( [planner] if planner else [] ), *reask]:
         if name not in known:
@@ -167,6 +170,13 @@ def build(home, settings, user):
     config['models'].update({str(name): dict(route) for name, route in extra.items()})
     if planner:
         config['path_planner_model'] = planner
+    # the door the plugin and the command line use, and Pathfinder built to pick from the installed modules
+    config.update(chat_door=True, pathfinder_design='scout_run', pathfinder_planner=str(settings.get('pathfinder_planner') or 'rooms'),
+                  pathfinder_planner_sees=str(settings.get('pathfinder_planner_sees') or 'request+menu'))
+    if settings.get('pathfinder_planners'):
+        config['pathfinder_planners'] = dict(settings['pathfinder_planners'])
+    if settings.get('script_fixable_replies') is True:
+        config['script_fixable_replies'] = True
     if str(settings.get('privacy_mode', 'off')).lower() in ('on', 'true', 'yes', '1'):
         config['private_all'] = True
     if site is not None:

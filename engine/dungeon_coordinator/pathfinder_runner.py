@@ -333,7 +333,8 @@ def _handle_enter_room(
         }
     err = f"ROOM_TEST_FAILED[{choice}]: {room_msg}"
     log_conversion(dungeon_id, choice, err, f"reset_to:{state.checkpoint_room_id}")
-    return err, clone_method, {
+    reply = _refused_reply_sha(attempt_dir)
+    return err, clone_method, {**({"reply_sha256": reply} if reply else {}),
         "step": state.step_count,
         "action": "ENTER_ROOM",
         "room_id": choice,
@@ -345,6 +346,23 @@ def _handle_enter_room(
         "message": str(room_msg)[:400],
         "checkpoint_room_id": state.checkpoint_room_id,
     }
+
+
+def _refused_reply_sha(attempt_dir):
+    """Fingerprint of the model reply a refused room gave (setting script_fixable_replies); None for scripts."""
+    try:
+        receipt = json.loads((Path(attempt_dir) / ".model-response-receipt.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    source = receipt.get("source_response") if isinstance(receipt, dict) else None
+    sha = (source or {}).get("source_response_sha256") if isinstance(source, dict) else None
+    sha = sha or (receipt.get("sha256") if isinstance(receipt, dict) else None)
+    return sha if isinstance(sha, str) else None
+
+
+def _script_fixable(config):
+    from .artifact_shapes import script_fixable_on
+    return script_fixable_on(config)
 
 
 def _eligible_rooms(rooms, completed):
@@ -435,6 +453,7 @@ def run_pathfinder_dungeon(
     progress_callback: Callable[[dict], None] | None = None,
     stop_on_failure: bool = False,
     frontier_only: bool = False,
+    stop_repeated_reply: bool = False,
 ) -> dict[str, Any]:
     """Execute a checkpointed Pathfinder Scout run with rollbacks and gated sub-dungeons."""
     required_rooms = _required_room_ids(required_rooms, rooms_by_id)
@@ -456,6 +475,7 @@ def run_pathfinder_dungeon(
 
     research_held = False
     rejected, blocked = {}, set()
+    refused_replies = {}  # room id -> fingerprint of its last refused reply (stop_repeated_reply)
     try:
         while state.step_count < state.max_steps and not (stop_on_failure and last_failure):
             state.step_count += 1
@@ -545,6 +565,15 @@ def run_pathfinder_dungeon(
                               'message': 'Same gate rejected twice at the current checkpoint: ' + ev['message'],
                               'checkpoint_room_id': state.checkpoint_room_id})
                 break
+            if stop_repeated_reply and not ev.get('ok') and ev.get('reply_sha256'):
+                if refused_replies.get(choice) == ev['reply_sha256']:
+                    action = 'ANDON'
+                    last_failure = ('SAME_REPLY_REFUSED_TWICE[' + choice + ']: the model gave byte for byte the reply '
+                                    'it gave on its last refused try; not asked the same way again. ' + ev['message'])
+                    trace.append({'step': state.step_count, 'action': action, 'room_id': choice, 'ok': False,
+                                  'message': last_failure[:600], 'checkpoint_room_id': state.checkpoint_room_id})
+                    break
+                refused_replies[choice] = ev['reply_sha256']
     except ModelCallLimit as error:
         action = 'MODEL_BUDGET'
         last_failure = str(error)
@@ -862,6 +891,9 @@ class PathfinderOrchestrator:
             shapes = output_shapes(room_cfg.get('checks') or [], room_cfg['outputs'],
                                    forced=({'inputs': dict(ctx_files), 'constraints': room_cfg.get('constraints') or []}
                                            if forced_answers_on(self.service.config, alias) else None))
+            from .artifact_shapes import script_fixable_on, with_bare_answer
+            if script_fixable_on(self.service.config):
+                shapes = with_bare_answer(shapes, room_cfg['outputs'])
             if shapes:
                 options['output_shapes'] = shapes
             from .artifact_protocol import empty_slot_answer
@@ -1127,6 +1159,7 @@ class PathfinderOrchestrator:
             progress_callback=progress,
             stop_on_failure=mode == 'native_station',
             frontier_only=frontier_only,
+            stop_repeated_reply=_script_fixable(self.service.config),
         ), usage=usage)
 
         failed_nodes = [

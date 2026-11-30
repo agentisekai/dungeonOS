@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# DungeonOS control: dungeonos start | stop | restart | status | open | logs | apply | modules | check | cleanup | export | connect | uninstall | version
+# dungeonOS control: dungeonos run "<request>" | modules --list | connect | start | stop | restart | status | logs | apply | modules | check | cleanup | export | uninstall | version | open
 set -euo pipefail
 SELF=$(readlink -f "$0"); APP=$(cd "$(dirname "$SELF")/.." && pwd); HOME_DIR=$(cd "$APP/.." && pwd)
 PY="$HOME_DIR/python/bin/python3"; VPY="$HOME_DIR/venv/bin/python"; SETTINGS="$HOME_DIR/settings.json"
@@ -59,8 +59,13 @@ case "$cmd" in
 
   logs) sudo journalctl -u "$SERVICE" -n "${1:-80}" --no-pager;;
 
-  modules)  # install the shipped modules and Test each; options: --no-test, --only <pack>, --again
+  run)  # dungeonos run "<request>" [--file PATH ...] [--plan-only] [--module ID] [--no-wait]  |  dungeonos run --read <id>
     up || "$SELF" start
+    "$PY" "$APP/lib/run_request.py" "$HOME_DIR" "$@";;
+
+  modules)  # install the shipped modules and Test each; options: --list, --no-test, --only <pack>, --again
+    up || "$SELF" start
+    if [ "${1:-}" = --list ]; then "$PY" "$APP/lib/run_request.py" "$HOME_DIR" --list; exit $?; fi
     PYTHONPATH="$APP/engine:$APP/kernel" "$VPY" "$APP/lib/install_modules.py" "$HOME_DIR" "$@";;
 
   cleanup) "$PY" "$APP/lib/cleanup.py" "$HOME_DIR" "$@";;
@@ -134,21 +139,22 @@ PY
 
   connect)  # register the engine with Claude Code / Codex on this machine; no machine name is written anywhere
     LAUNCH="$APP/bin/dungeonos-mcp"; DONE="$HOME_DIR/data/connected.txt"; : > "$DONE.new"
+    FULL=""; [ "${1:-}" = --full ] && FULL="--full"   # --full registers every engine tool instead of the seven
     if command -v claude >/dev/null 2>&1; then
       claude mcp remove dungeon-os-local >/dev/null 2>&1 || true
-      claude mcp add --scope user dungeon-os-local -- "$LAUNCH" >/dev/null && { echo "Claude Code: registered as dungeon-os-local"; echo claude >> "$DONE.new"; }
+      claude mcp add --scope user dungeon-os-local -- "$LAUNCH" $FULL >/dev/null && { echo "Claude Code: registered as dungeon-os-local"; echo claude >> "$DONE.new"; }
     fi
     if command -v codex >/dev/null 2>&1 || [ -f "$HOME/.codex/config.toml" ]; then
       CFG="$HOME/.codex/config.toml"; mkdir -p "$HOME/.codex"; touch "$CFG"
       if ! grep -q '^\[mcp_servers.dungeon-os-local\]' "$CFG"; then
         cp "$CFG" "$CFG.before-dungeonos"
-        printf '\n[mcp_servers.dungeon-os-local]\ncommand = "%s"\nargs = []\n' "$LAUNCH" >> "$CFG"
+        printf '\n[mcp_servers.dungeon-os-local]\ncommand = "%s"\nargs = [%s]\n' "$LAUNCH" "${FULL:+\"--full\"}" >> "$CFG"
       fi
       echo "Codex: registered as dungeon-os-local (backup: $CFG.before-dungeonos)"; echo codex >> "$DONE.new"
     fi
     mv "$DONE.new" "$DONE"
     [ -s "$DONE" ] || echo "neither Claude Code nor Codex was found on this machine"
-    echo "from another program or machine, the command to register is:  $LAUNCH   (it reads the engine address from settings.json, or from DUNGEONOS_URL)"
+    echo "to register it by hand, the command is:  $LAUNCH   (seven tools; add --full for every engine tool; it talks to the engine on this machine)"
     grep -qi microsoft /proc/version 2>/dev/null && echo "from Windows:  wsl.exe -d ${WSL_DISTRO_NAME:-<this Ubuntu>} -- $LAUNCH" || true;;
 
   uninstall)  # options: --yes (no questions), --no-export, --keep-data
@@ -187,5 +193,5 @@ PY
     echo "Left in place on purpose: PostgreSQL, Docker, Ollama and its models, the python:3.12-slim base image, work folders outside $HOME_DIR."
     echo "To remove those too: sudo apt-get remove postgresql docker.io ; ollama rm <model> ; sudo docker rmi python:3.12-slim";;
 
-  *) echo "usage: dungeonos start | stop | restart | status | open | logs [n] | apply | modules [--no-test|--only <pack>|--again] | check | cleanup [--dry-run] | export [file] | connect | uninstall [--yes|--no-export|--keep-data] | version"; exit 2;;
+  *) echo 'usage: dungeonos run "<request>" [--file PATH ...] [--plan-only] [--module ID] | run --read <id> | modules --list | connect [--full]'; echo "       dungeonos start | stop | restart | status | open | logs [n] | apply | modules [--no-test|--only <pack>|--again] | check | cleanup [--dry-run] | export [file] | connect | uninstall [--yes|--no-export|--keep-data] | version"; exit 2;;
 esac

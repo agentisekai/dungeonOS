@@ -51,7 +51,7 @@ def _required_fields(fields):
 
 
 def _shape(shape):
-    if not isinstance(shape, dict) or set(shape) - {'type', 'required', 'arrays', 'one_of', 'id_arrays', 'closed'}:
+    if not isinstance(shape, dict) or set(shape) - {'type', 'required', 'arrays', 'one_of', 'id_arrays', 'closed', 'bare_ok'}:
         raise ValueError('Output shape supports only type, required field names and which of them are arrays')
     kind = shape.get('type')
     if not isinstance(kind, str) or kind not in _ROOT_TYPES:
@@ -91,6 +91,8 @@ def _shape(shape):
                                    for key, spec in id_arrays.items()}
         if shape.get('closed'):
             result['closed'] = True
+    if shape.get('bare_ok') is True and kind == 'object':
+        result['bare_ok'] = True  # setting script_fixable_replies; never sent to the model server
     return result
 
 
@@ -222,6 +224,13 @@ def normalize_artifacts(raw, outputs, output_shapes=None):
             files = {path: data[path] for path in outputs}
             data = {'files': files}  # keys beside them that are not declared files are left out
             receipt['unwrapped'] = True
+        if (not isinstance(files, dict) and len(outputs) == 1 and shapes.get(outputs[0], {}).get('bare_ok')
+                and 'files' not in data and outputs[0] not in data):
+            # setting script_fixable_replies: one declared JSON file and one JSON object without the wrapper is
+            # the file itself; the gate judges it as usual
+            files = {outputs[0]: data}
+            data = {'files': files}
+            receipt['bare_answer_wrapped'] = True
         if not isinstance(files, dict):
             receipt['top_level_keys'] = sorted(str(key)[:40] for key in data)[:8]  # names only, to tell what came back
             raise ValueError('Model must return declared files')

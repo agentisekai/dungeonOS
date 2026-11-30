@@ -221,7 +221,7 @@ def _line(value, limit):
     return ' '.join(str(value or '').split())[:limit].strip()
 
 
-def make_path(service, text):
+def make_path_drafted(service, text):
     """Pick a path for one request, run it, look at it a second time, and keep it when it does the job."""
     from .pathfinder_switch import OFF_WHY, is_on
     if not is_on(service):
@@ -268,7 +268,7 @@ def make_path(service, text):
     return {**out, 'module_made': keep(service, ran['run_id'], kind[:1].upper() + kind[1:], what_for)}
 
 
-def path_words(made):
+def path_words_drafted(made):
     """What Fox says about it, in plain words."""
     state = made['state']
     if state == 'cannot':
@@ -292,3 +292,30 @@ def path_words(made):
     else:
         lines.append('The second look did not say this does what you asked, so the path was not saved as a module.')
     return '\n'.join(lines)
+
+
+def _scout_run_on(service):
+    """Setting pathfinder_design: "scout_run" (absent by default), and Pathfinder not switched off."""
+    if (getattr(service, 'config', None) or {}).get('pathfinder_design') != 'scout_run':
+        return False
+    try:
+        from . import pathfinder_switch
+        return pathfinder_switch.is_on(service)
+    except ImportError:
+        return True
+
+
+def make_path(service, text):
+    """One request with no module. With pathfinder_design "scout_run": built to the owner's scout-run paper
+    from installed rooms (scout_run.py). Otherwise: today's writing path (make_path_drafted)."""
+    if _scout_run_on(service):
+        from . import scout_run
+        return scout_run.make_path(service, text)
+    return make_path_drafted(service, text)
+
+
+def path_words(made):
+    if isinstance(made, dict) and made.get('design') == 'scout_run':
+        from . import scout_run
+        return scout_run.path_words(made)
+    return path_words_drafted(made)

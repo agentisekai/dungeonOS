@@ -182,3 +182,22 @@ def pinned_output_shapes(card, expected_guards, mapping, forced_inputs=None):
         loaded = json.loads(extra_raw)
         rules = loaded.get('constraints', []) if isinstance(loaded, dict) else []
     return output_shapes(checks, list(mapping['outputs']), forced={'inputs': dict(forced_inputs), 'constraints': rules})
+
+
+# --- script-fixable replies (setting `script_fixable_replies`, default off) ------------------------------------
+
+def script_fixable_on(config):
+    """Owner: "i don't want to fail work a simple script can fix". Off unless the setting is exactly true."""
+    return isinstance(config, dict) and config.get('script_fixable_replies') is True
+
+
+def with_bare_answer(shapes, outputs):
+    """Mark a single JSON object output so a reply that is that object without the files wrapper is taken as the
+    file. Only when the room declares one .json output and its shape is already an object."""
+    outputs = tuple(outputs)
+    if len(outputs) != 1 or not outputs[0].lower().endswith('.json'):
+        return shapes
+    shape = (shapes or {}).get(outputs[0])
+    if not isinstance(shape, dict) or shape.get('type') != 'object':
+        return shapes
+    return {**shapes, outputs[0]: {**shape, 'bare_ok': True}}

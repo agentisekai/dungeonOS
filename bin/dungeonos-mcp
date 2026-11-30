@@ -1,13 +1,20 @@
 #!/usr/bin/env bash
-# The connection for Claude Code, Codex or any MCP client. No machine is written in here:
-# the engine address is DUNGEONOS_URL when set, otherwise this install's own port from settings.json.
-# Register this file's path as the command. From another machine, set DUNGEONOS_URL to that engine's address
-# (reached through your private network) and run a copy of this install's app/ folder, or call this over ssh.
+# The plugin's connection for Claude Code, Codex or any MCP client. No machine is written in here: the engine
+# address is DUNGEONOS_URL when set, otherwise this install's own port from settings.json (this machine).
+#
+#   dungeonos-mcp            seven tools: Pathfinder (give it any request), the modules, a named run, status
+#   dungeonos-mcp --full     every engine tool (building, testing and repairing modules)
+#
+# What is served by default is the setting plugin_tools in settings.json ("default", "all" or "full").
 set -euo pipefail
 SELF=$(readlink -f "$0"); APP=$(cd "$(dirname "$SELF")/.." && pwd); HOME_DIR=$(cd "$APP/.." && pwd)
-if [ -z "${DUNGEONOS_URL:-}" ]; then
-  PORT=$("$HOME_DIR/python/bin/python3" -c 'import json,sys; print(json.load(open(sys.argv[1])).get("port", 8090))' "$HOME_DIR/settings.json")
-  DUNGEONOS_URL="http://127.0.0.1:$PORT"
-fi
+read_setting() { "$HOME_DIR/python/bin/python3" -c 'import json,sys; print(json.load(open(sys.argv[1])).get(sys.argv[2], sys.argv[3]))' "$HOME_DIR/settings.json" "$1" "$2"; }
+if [ -z "${DUNGEONOS_URL:-}" ]; then DUNGEONOS_URL="http://127.0.0.1:$(read_setting port 8090)"; fi
+TOOLS=${DUNGEONOS_TOOLS:-$(read_setting plugin_tools default)}
+if [ "${1:-}" = --full ]; then TOOLS=full; shift; fi
 export PYTHONPATH="$APP/engine:$APP/kernel" PYTHONDONTWRITEBYTECODE=1
-exec "$HOME_DIR/venv/bin/python" -m dungeon_coordinator.mcp2_server --url "$DUNGEONOS_URL" --audit-dir "${DUNGEONOS_AUDIT_DIR:-$HOME_DIR/data/audit}" "$@"
+AUDIT="${DUNGEONOS_AUDIT_DIR:-$HOME_DIR/data/audit}"
+if [ "$TOOLS" = full ]; then
+  exec "$HOME_DIR/venv/bin/python" -m dungeon_coordinator.mcp2_server --url "$DUNGEONOS_URL" --audit-dir "$AUDIT" "$@"
+fi
+exec "$HOME_DIR/venv/bin/python" -m dungeon_coordinator.chat_tools --url "$DUNGEONOS_URL" --audit-dir "$AUDIT" --tools "$TOOLS" "$@"

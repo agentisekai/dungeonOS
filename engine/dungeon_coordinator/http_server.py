@@ -158,6 +158,10 @@ def _get_prefix_response(path: str, service) -> tuple[int, object, str] | None:
     if path.startswith('/api/foxbot/'):
         from .foxbot_bridge import get_response
         return get_response(service, path)  # None (so: not found) unless "foxbot_bridge" is on
+    if path.startswith('/api/chat-door/'):
+        from .chat_door import get_response as chat_door_get  # chat_door import get_response
+        found = chat_door_get(service, path)  # None (so: not found) unless "chat_door" is on
+        return found if found is not None else (404, {'error': 'Not found'}, 'application/json')
     if path.startswith('/api/drafts/'):
         try:
             return 200, service.designer.get(path.removeprefix('/api/drafts/')), 'application/json'
@@ -195,6 +199,18 @@ def _get_prefix_response(path: str, service) -> tuple[int, object, str] | None:
     if path.startswith('/api/stations/source/'):
         try:
             return 200, station_source(path.removeprefix('/api/stations/source/')), 'application/json'
+        except (ValueError, OSError, KeyError) as exc:
+            return 404, {'error': str(exc)[:500]}, 'application/json'
+    if path.startswith('/api/pathfinder/paths/'):
+        try:
+            from .scout_run import get as scout_path_get
+            return 200, scout_path_get(service, path.removeprefix('/api/pathfinder/paths/')), 'application/json'
+        except (ValueError, OSError, KeyError) as exc:
+            return 404, {'error': str(exc)[:500]}, 'application/json'
+    if path.startswith('/api/rooms/handed/'):
+        try:
+            from .handed_rooms import one as handed_one
+            return 200, handed_one(service, path.removeprefix('/api/rooms/handed/')), 'application/json'
         except (ValueError, OSError, KeyError) as exc:
             return 404, {'error': str(exc)[:500]}, 'application/json'
     if path.startswith('/api/pathfinder/runs/'):
@@ -255,6 +271,8 @@ def _build_get_actions(service):
         '/api/retrievals': lambda: service.conversions.retrieval_summary(),
         '/api/grill/modules': lambda: service.grills.chat_modules(),
         '/api/pathfinder/runs': lambda: service.pathfinder.list_runs(),
+        '/api/rooms/handed': lambda: __import__('dungeon_coordinator.handed_rooms', fromlist=['listed']).listed(service),
+        '/api/pathfinder/menu': lambda: __import__('dungeon_coordinator.scout_run', fromlist=['menu_summary']).menu_summary(service),
         '/api/web/graph': lambda: build_decision_web(service),
         '/api/web/telemetry': lambda: service.conversions.path_telemetry_summary(),
         '/api/dungeon-map': lambda: service.dungeon_map.load(),
@@ -341,6 +359,8 @@ def _build_post_actions(service):
         '/api/pathfinder/andon/preview': lambda p: preview_andon(service, p),
         '/api/pathfinder/andon/request': lambda p: request_andon(service, p),
         '/api/pathfinder/run': lambda p: service.pathfinder.run_from_board(p),
+        '/api/rooms/answer': lambda p: __import__('dungeon_coordinator.handed_rooms', fromlist=['answer']).answer(service, p),
+        '/api/pathfinder/path': lambda p: __import__('dungeon_coordinator.scout_run', fromlist=['start']).start(service, p),
         '/api/grill/start': lambda p: _grill_start(service, p),
         '/api/grill/answer': lambda p: service.grills.answer(**p),
         '/api/grill/confirm': lambda p: service.grills.confirm(**p),
@@ -382,6 +402,7 @@ def _build_post_actions(service):
         '/api/drafts/admit': lambda p: service.designer.admit(p['draft_id'], p['review_digest'], execution_purpose=p.get('execution_purpose', 'use')),
         '/api/chat': lambda p: service.chat(p.get('message'), history=p.get('history')),
         '/api/front-door': lambda p: _front_door(service, p),
+        **__import__(__package__ + '.chat_door', fromlist=['post_actions']).post_actions(service),  # chat_door import post_actions: {} unless "chat_door" is on
         **__import__(__package__ + '.foxbot_bridge', fromlist=['post_actions']).post_actions(service),  # foxbot_bridge import post_actions: {} unless "foxbot_bridge" is on
         '/api/jobs': lambda p: service.submit(
             p.get('cards'), name=p.get('name', 'Dungeon'), room_models=p.get('room_models'),
@@ -478,7 +499,7 @@ def handler_for(service):
             try:
                 length = int(self.headers.get('Content-Length', '0'))
                 request_path = urlparse(self.path).path
-                limit = 4 * 1024 * 1024 if request_path in ('/api/requests/prepare', '/api/dungeon-map', '/api/dungeon-map/compile', '/api/dungeon-map/layout', '/api/dungeon-map/fork') else 65536
+                limit = 4 * 1024 * 1024 if request_path in ('/api/chat-door/run', '/api/requests/prepare', '/api/dungeon-map', '/api/dungeon-map/compile', '/api/dungeon-map/layout', '/api/dungeon-map/fork') else 65536
                 if not 0 < length <= limit or self.headers.get_content_type() != 'application/json':
                     return self.send(400, {'error': f'JSON request under {limit} bytes required'})
                 payload = json.loads(self.rfile.read(length))

@@ -126,7 +126,7 @@ fi
 ask "4. Which folder may Fox read and write?" "${WORK:-$HOME_DIR/data/work}"; WORK=$REPLY
 HAVE_CLIENT=0; { command -v claude >/dev/null 2>&1 || command -v codex >/dev/null 2>&1; } && HAVE_CLIENT=1
 if [ "$CONNECT" = ask ]; then
-  if [ "$HAVE_CLIENT" = 1 ]; then ask "5. Connect Claude Code / Codex on this machine to the engine? yes/no" yes; CONNECT=$REPLY; else CONNECT=no; fi
+  if [ "$HAVE_CLIENT" = 1 ]; then ask "5. Register the dungeonOS plugin with Claude Code / Codex on this machine? yes/no" yes; CONNECT=$REPLY; else CONNECT=no; fi
 fi
 if [ "$PORT_GIVEN" = 0 ] && ! systemctl is-active -q "$SERVICE" 2>/dev/null; then
   while ! port_free "$PORT"; do PORT=$((PORT + 1)); done
@@ -290,15 +290,20 @@ else
   note "run '$HOME_DIR/dungeonos modules' once the model is there: a module is offered for normal use only after its Test"
 fi
 
-if [ "$CONNECT" = yes ]; then say "Claude Code / Codex"; "$HOME_DIR/app/bin/dungeonos" connect || true; fi
+if [ "$CONNECT" = yes ]; then say "Plugin for Claude Code / Codex"; "$HOME_DIR/app/bin/dungeonos" connect || true; fi
 
 say "Done"
 "$HOME_DIR/app/bin/dungeonos" status || true
 cat <<EOF
 
-   Console and chat with Fox:  $URL
-   Control:                    $HOME_DIR/dungeonos start | stop | status | open | logs | modules | export | uninstall
+   From Claude Code or Codex:  the plugin "dungeon-os-local" (registered: $CONNECT). Ask for a job; the agent sends it through
+                               the sealed rooms, a local model tries each room first, and the agent steps in where a room is refused.
+                               To register it later or by hand: $HOME_DIR/dungeonos connect
+   From the command line:      $HOME_DIR/dungeonos run "<your request>" --file <a file it should work from>
+                               $HOME_DIR/dungeonos modules --list
+   Control:                    $HOME_DIR/dungeonos start | stop | status | logs | modules | export | uninstall
    Settings (one file):        $HOME_DIR/settings.json   then: $HOME_DIR/dungeonos apply
+   The engine listens on this machine only, at $URL
 EOF
 [ "$IS_WSL" = 0 ] || cat <<EOF
    Windows: Ubuntu must stay awake for the engine to run. Keep an Ubuntu window open, or use

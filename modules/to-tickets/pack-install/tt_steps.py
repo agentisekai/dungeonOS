@@ -104,47 +104,139 @@ def collect_labels(cands, answers):
             'empty_slots': empty, 'unreadable_slots': odd}
 
 
-# --- quest 3: what blocks each work item -----------------------------------------------------------------------
+# --- quest 3: what must exist before what (one question per ordered pair) ------------------------------------
 
-def kit_file(store, cands, labels, k):
-    s = slot_of(cands, k)
-    deliver = labels['deliver']
-    if s is None or s['line_id'] not in deliver or len(deliver) < 2:
-        return EMPTY + '\n' + json.dumps({'has_blocker': 'no'}) + '\n'
-    item = piece(store, s['line_id'])
-    others = [piece(store, i) for i in deliver if i != s['line_id']]
-    return json.dumps({'source_sha256': store['source_sha256'],
-                       'item': {'id': item['id'], 'text': item['text']},
-                       'pieces': [{'id': p['id'], 'text': p['text'], 'sha256': p['sha256']} for p in others]},
-                      ensure_ascii=False) + '\n'
+PAIR_SLOTS = 56          # all ordered pairs of up to 8 work items; above that the pairs sharing most words first
+GROUP = 14               # answers per collecting script (a script room takes at most 15 inputs)
+STOP = set("""the a an and or of to for from with without into onto on in at by as is are be it its this that these
+those each every can will must may should all any one two new existing their them they who which when where than
+then also only own out up down page list let make add show send from use using used about after before day week""".split())
 
 
-def collect_blockers(cands, labels, answers):
-    deliver = set(labels['deliver'])
-    blocked_by, refused, counts = {}, [], {'asked': 0, 'yes': 0, 'no': 0, 'empty': 0}
-    for k in range(1, SLOTS + 1):
-        s = slot_of(cands, k)
-        if s is None or s['line_id'] not in deliver or len(deliver) < 2:
-            counts['empty'] += 1
-            continue
-        counts['asked'] += 1
-        ans = answers.get(k) if isinstance(answers.get(k), dict) else {}
-        said = str(ans.get('has_blocker', '')).strip().casefold()
-        refs = []
+def words(text):
+    return {w for w in re.findall(r'[a-z]+', text.casefold()) if len(w) >= 4 and w not in STOP}
+
+
+def pairs(store, labels):
+    """Every ordered pair (build B, must A exist first) of work items, in plan order. More than PAIR_SLOTS: the
+    pairs whose two lines share the most content words are asked; the rest are listed as not asked."""
+    items = [piece(store, i) for i in labels['deliver']]
+    every = [(b, a) for b in items for a in items if a['id'] != b['id']]
+    if len(every) > PAIR_SLOTS:
+        ranked = sorted(range(len(every)), key=lambda n: (-len(words(every[n][0]['text']) & words(every[n][1]['text'])), n))
+        keep = sorted(ranked[:PAIR_SLOTS])
+    else:
+        keep = list(range(len(every)))
+    asked = [every[n] for n in keep]
+    return {'cap': PAIR_SLOTS, 'rule': 'all ordered pairs; above the cap, the pairs sharing most content words',
+            'pairs': [{'slot': k + 1, 'build': b['id'], 'build_text': b['text'], 'must_exist': a['id'],
+                       'must_exist_text': a['text']} for k, (b, a) in enumerate(asked)],
+            'not_asked': [{'build': b['id'], 'must_exist': a['id']} for n, (b, a) in enumerate(every) if n not in keep]}
+
+
+def pair_file(prs, k):
+    p = next((x for x in prs['pairs'] if x['slot'] == k), None)
+    if p is None:
+        return EMPTY + '\n' + json.dumps({'needs_first': 'no'}) + '\n'
+    return json.dumps({'build': p['build_text'], 'must_exist': p['must_exist_text']}, ensure_ascii=False) + '\n'
+
+
+def collect_needs(prs, group, answers):
+    out = {}
+    for k in range(group * GROUP - GROUP + 1, group * GROUP + 1):
+        if any(x['slot'] == k for x in prs['pairs']):
+            ans = answers.get(k)
+            said = ans.get('needs_first') if isinstance(ans, dict) else None
+            out[str(k)] = said.strip().casefold() if isinstance(said, str) else None
+    return {'group': group, 'answers': out}
+
+
+def reachable(graph, start, skip_edge=None):
+    seen, todo = set(), [start]
+    while todo:
+        node = todo.pop()
+        for nxt in graph.get(node, []):
+            if (node, nxt) == skip_edge or nxt in seen:
+                continue
+            seen.add(nxt)
+            todo.append(nxt)
+    return seen
+
+
+TIE_SLOTS = 8
+
+
+def yes_edges(labels, prs, groups):
+    answers = {}
+    for g in groups:
+        answers.update(g.get('answers', {}) if isinstance(g, dict) else {})
+    needs = {i: [] for i in labels['deliver']}
+    counts = {'pairs_asked': len(prs['pairs']), 'yes': 0, 'no': 0, 'unreadable': 0, 'pairs_not_asked': len(prs['not_asked'])}
+    for p in prs['pairs']:
+        said = answers.get(str(p['slot']))
         if said == 'yes':
             counts['yes'] += 1
-            picks = ans.get('blockers')
-            picks = [picks] if isinstance(picks, dict) else picks if isinstance(picks, list) else []
-            for p in picks:
-                ref = p.get('id') if isinstance(p, dict) else None
-                if ref in deliver and ref != s['line_id'] and ref not in refs:
-                    refs.append(ref)
-                else:
-                    refused.append({'slot': k, 'pick': ref})
-        else:
+            needs[p['build']].append(p['must_exist'])
+        elif said == 'no':
             counts['no'] += 1
-        blocked_by[s['line_id']] = refs
-    return {'blocked_by': blocked_by, 'counts': counts, 'refused_picks': refused}
+        else:
+            counts['unreadable'] += 1
+    return needs, counts
+
+
+def ties(store, labels, prs, groups):
+    """Pairs answered yes in both directions (each seemed to need the other): a contradiction a script can see.
+    Each goes to one small tie question; more than TIE_SLOTS are listed as not asked."""
+    needs, _ = yes_edges(labels, prs, groups)
+    order = labels['deliver']
+    found = [(a, b) for i, a in enumerate(order) for b in order[i + 1:] if b in needs[a] and a in needs[b]]
+    return {'cap': TIE_SLOTS,
+            'ties': [{'slot': k + 1, 'a': a, 'a_text': piece(store, a)['text'], 'b': b, 'b_text': piece(store, b)['text']}
+                     for k, (a, b) in enumerate(found[:TIE_SLOTS])],
+            'not_asked': [{'a': a, 'b': b} for a, b in found[TIE_SLOTS:]]}
+
+
+def tie_file(tie_list, k):
+    t = next((x for x in tie_list['ties'] if x['slot'] == k), None)
+    if t is None:
+        return EMPTY + '\n' + json.dumps({'comes_first': 'neither'}) + '\n'
+    return json.dumps({'A': t['a_text'], 'B': t['b_text']}, ensure_ascii=False) + '\n'
+
+
+def collect_blockers(labels, prs, groups, tie_list=None, orders=None):
+    """Assemble the graph from the yes answers; a pair that said yes both ways keeps only the direction its tie
+    question chose (none for "neither" or a tie not asked, both listed); then drop implied blockers (transitive
+    reduction, script). A cycle left after that is kept as it is: the draft's lock refuses it."""
+    needs, counts = yes_edges(labels, prs, groups)
+    tie_list, orders = tie_list or {'ties': [], 'not_asked': []}, orders or {}
+    settled = []
+    for t in tie_list['ties'] + tie_list['not_asked']:
+        a, b = t['a'], t['b']
+        if a in needs[b]:
+            needs[b].remove(a)
+        if b in needs[a]:
+            needs[a].remove(b)
+        said = orders.get(t.get('slot')) if 'slot' in t else None
+        said = said.get('comes_first') if isinstance(said, dict) else None
+        said = said.strip().casefold() if isinstance(said, str) else None
+        if said == 'a':
+            needs[b].append(a)
+        elif said == 'b':
+            needs[a].append(b)
+        settled.append({'a': a, 'b': b, 'tie_answer': said if 'slot' in t else 'not asked (over the cap)'})
+    counts['ties'] = len(settled)
+    cyclic = any(node in reachable(needs, node) for node in needs)
+    implied = []
+    if not cyclic:
+        for b in needs:
+            for a in list(needs[b]):
+                if a in reachable(needs, b, skip_edge=(b, a)):
+                    needs[b].remove(a)
+                    implied.append({'build': b, 'must_exist': a})
+    counts['implied_removed'] = len(implied)
+    return {'blocked_by': needs, 'implied_removed': implied, 'cycle': cyclic, 'counts': counts, 'ties': settled,
+            'pairs_not_asked': prs['not_asked'] + [{'tie_not_asked': t} for t in tie_list['not_asked']],
+            'refused_picks': []}
 
 
 # --- quest 4: the draft and the receipt ------------------------------------------------------------------------
@@ -216,15 +308,18 @@ def draft(plan, store, cands, labels, edges):
                'not published to a tracker; the markdown is the local-file form',
                'whether each ticket is a vertical slice is not judged (a review job)',
                'wide refactors are not sequenced expand-contract']
-    if edges['refused_picks']:
-        unknown.append('%d blocker picks were refused (not a work item, or the item itself)' % len(edges['refused_picks']))
+    if edges.get('pairs_not_asked'):
+        unknown.append('%d ordered pairs were not asked (over the %d-pair cap); a blocker among them is unknown'
+                       % (len(edges['pairs_not_asked']), PAIR_SLOTS))
     return {'format': 'to-tickets local files', 'feature_slug': feature, 'source_sha256': store['source_sha256'],
             'tickets': tickets, 'left_out': left_out,
             'counts': {'lines': len(store['pieces']), 'tickets': len(tickets), 'left_out': len(left_out),
                        'labels': labels['counts'], 'blockers': edges['counts']},
             'cycle_free': cycle_free, 'every_line_accounted': accounted, 'ids_in_dependency_order': ordered,
             'not_done': unknown,
-            'ready': bool(tickets) and cycle_free and accounted and ordered and not cands['not_asked']}
+            'implied_blockers_removed': edges.get('implied_removed', []),
+            'ready': bool(tickets) and cycle_free and accounted and ordered and not cands['not_asked']
+            and not edges.get('pairs_not_asked')}
 
 
 # --- dispatch --------------------------------------------------------------------------------------------------
@@ -254,12 +349,25 @@ def run(station, root):
     if station == 'tt-collect-labels':
         return dumps(collect_labels(data('out/candidates.json'),
                                     {k: data('out/label-%02d.json' % k) for k in range(1, SLOTS + 1)}))
-    m = re.fullmatch(r'tt-kit-(\d\d)', station or '')
+    if station == 'tt-pairs':
+        return dumps(pairs(data('out/store.json'), data('out/labels.json')))
+    m = re.fullmatch(r'tt-pair-(\d\d)', station or '')
     if m:
-        return kit_file(data('out/store.json'), data('out/candidates.json'), data('out/labels.json'), int(m.group(1)))
+        return pair_file(data('out/pairs.json'), int(m.group(1)))
+    m = re.fullmatch(r'tt-collect-needs-(\d)', station or '')
+    if m:
+        g = int(m.group(1))
+        return dumps(collect_needs(data('out/pairs.json'), g,
+                                   {k: data('out/need-%02d.json' % k) for k in range(g * GROUP - GROUP + 1, g * GROUP + 1)}))
+    groups = lambda: [data('out/needs-%d.json' % g) for g in range(1, PAIR_SLOTS // GROUP + 1)]  # noqa: E731
+    if station == 'tt-ties':
+        return dumps(ties(data('out/store.json'), data('out/labels.json'), data('out/pairs.json'), groups()))
+    m = re.fullmatch(r'tt-tie-(\d\d)', station or '')
+    if m:
+        return tie_file(data('out/ties.json'), int(m.group(1)))
     if station == 'tt-collect-blockers':
-        return dumps(collect_blockers(data('out/candidates.json'), data('out/labels.json'),
-                                      {k: data('out/block-%02d.json' % k) for k in range(1, SLOTS + 1)}))
+        return dumps(collect_blockers(data('out/labels.json'), data('out/pairs.json'), groups(), data('out/ties.json'),
+                                      {k: data('out/order-%02d.json' % k) for k in range(1, TIE_SLOTS + 1)}))
     if station == 'tt-draft':
         return dumps(draft(text('in/plan.md'), data('out/store.json'), data('out/candidates.json'),
                            data('out/labels.json'), data('out/edges.json')))

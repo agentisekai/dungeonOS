@@ -596,6 +596,9 @@ class ModelRoomRunner:
         from .artifact_shapes import forced_answers_on
         forced = forced_answers_on(self.config, alias)
         shapes = pinned_output_shapes(card, expected_guards, scope_io, forced_inputs=dict(inputs) if forced else None)
+        from .artifact_shapes import script_fixable_on, with_bare_answer
+        if script_fixable_on(self.config):
+            shapes = with_bare_answer(shapes, scope_io['outputs'])
         if shapes:
             options['output_shapes'] = shapes
         from .artifact_protocol import empty_slot_answer
@@ -894,7 +897,7 @@ class ModelRoomRunner:
                 if ensure_started(models_cfg[next_alias]):
                     self.log(job_id, {'room_id': card.room_id, 'event': 'overflow_model_started', 'model': next_alias})
                 ok2, detail2 = self._run_attempt(
-                    job_id, card, next_alias, role, expected_guards, mode='model', retry_feedback=detail, expected_runtime=expected_runtime
+                    job_id, card, next_alias, role, expected_guards, mode='model', retry_feedback=__import__('dungeon_coordinator.model_message', fromlist=['second_ask_line']).second_ask_line(detail), expected_runtime=expected_runtime
                 )
             except (ValueError, OSError, KeyError, TimeoutError) as exc:
                 detail2 = str(exc)[:1000]
