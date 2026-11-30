@@ -110,6 +110,8 @@ This is early and it is one person's project, so help is welcome where it can be
 - **Now:** try `dungeonos-gates`, and open an issue there with anything it gets wrong: a quote it should have
   refused, or one it refused that was right.
 - **Now:** open an issue here to say what you would want a module for.
+- **Now:** this is built on one person's own AI subscriptions and machines. A contribution on
+  [Ko-fi](https://ko-fi.com/agentisekai) pays for the model time that keeps the work going.
 - **A module** is the most useful contribution: see [CONTRIBUTING.md](CONTRIBUTING.md).
 - Pull requests to the engine are welcome, with a warning: the code is changing every day.
 
