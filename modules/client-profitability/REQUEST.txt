@@ -1,0 +1,1 @@
+Work out the profit and the margin on each client for the period, rank them, and tell me what could not be assigned.

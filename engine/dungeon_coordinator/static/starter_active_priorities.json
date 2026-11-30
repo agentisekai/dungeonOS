@@ -1,0 +1,89 @@
+{
+  "label": "Active priorities \u00b7 native starter",
+  "description": "Filter supplied sample tasks to the active records and sort them by increasing priority.",
+  "product": "A static JSON file with count: 2 and the full draft and pack records, in that order.",
+  "scope": "This fixture demonstrates one deterministic room and its exact acceptance check. Custom data needs its own reviewed checks and a fresh Test.",
+  "prompt": "Keep the active tasks in the attached JSON and sort them by increasing priority. Return the computed count and full original retained records.",
+  "attachment": {
+    "name": "sample-tasks.json",
+    "input": "in/task.json",
+    "content": "{\n  \"records\": [\n    {\n      \"id\": \"pack\",\n      \"active\": true,\n      \"priority\": 2\n    },\n    {\n      \"id\": \"draft\",\n      \"active\": true,\n      \"priority\": 1\n    },\n    {\n      \"id\": \"done\",\n      \"active\": false,\n      \"priority\": 0\n    }\n  ],\n  \"filter\": {\n    \"active\": true\n  },\n  \"sort_by\": \"priority\",\n  \"reverse\": false\n}\n"
+  },
+  "board": {
+    "dungeon_id": "beta_starter_records_v1",
+    "label": "Beta starter \u00b7 active priorities",
+    "qualification": "FORK_UNTESTED",
+    "workflow_eligible": false,
+    "module_spec": {
+      "nemesis": {
+        "deliverables": [
+          {
+            "path": "out/sorted.json",
+            "purpose": "Deliver the two active records in priority order with their original fields.",
+            "check": {
+              "kind": "json_subset",
+              "expected": { "count": 2 }
+            }
+          }
+        ]
+      }
+    },
+    "rooms": [
+      {
+        "id": "active_priorities",
+        "label": "Keep active tasks, sorted by priority",
+        "purpose": "Keep active tasks, sorted by priority",
+        "mission": "Keep active tasks, sorted by priority. Use only the declared supplied input artifacts.",
+        "mode": "station",
+        "station_id": "json-filter-sort",
+        "inputs": [
+          "in/task.json"
+        ],
+        "outputs": [
+          "out/sorted.json"
+        ],
+        "depends_on": [],
+        "checks": [
+          {
+            "path": "out/sorted.json",
+            "kind": "json_equals",
+            "expected": {
+              "count": 2,
+              "records": [
+                {
+                  "id": "draft",
+                  "active": true,
+                  "priority": 1
+                },
+                {
+                  "id": "pack",
+                  "active": true,
+                  "priority": 2
+                }
+              ],
+              "station_id": "json-filter-sort"
+            }
+          }
+        ],
+        "purpose_category": "Transform",
+        "sandbox": "ro",
+        "qualification": "FORK_UNTESTED",
+        "workflow_eligible": false,
+        "output_contracts": {
+          "out/sorted.json": {
+            "name": "Keep active tasks, sorted by priority result",
+            "kind": "structured_data",
+            "format": "JSON",
+            "interaction": "static",
+            "required_state": "complete",
+            "description": "Actual computed result for the supplied acceptance fixture; independent checks must pass."
+          }
+        },
+        "ui": {
+          "x": 60,
+          "y": 60
+        }
+      }
+    ]
+  }
+}

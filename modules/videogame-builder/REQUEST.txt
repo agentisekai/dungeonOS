@@ -1,0 +1,1 @@
+Design one small grid game from the pitch in in/game-pitch.md and build a page that shows its rules and one level.

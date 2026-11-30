@@ -1,0 +1,136 @@
+{
+ "modules": [
+  {
+   "pack": "writing-and-editing",
+   "name": "Writing & Editing",
+   "level_id": "writing_and_editing_v2",
+   "rooms": 112,
+   "model_rooms": 40,
+   "sample": "sample-notes-insulation.md",
+   "bind_as": "in/source-notes.md",
+   "third_party": false,
+   "register_output": "writing script rooms registered: 72"
+  },
+  {
+   "pack": "executive-assistant",
+   "name": "Executive Assistant",
+   "level_id": "executive_assistant_v2",
+   "rooms": 140,
+   "model_rooms": 51,
+   "sample": "sample-inbox.md",
+   "bind_as": "in/inbox.md",
+   "third_party": false,
+   "register_output": "assistant script rooms registered: 89"
+  },
+  {
+   "pack": "financial-analyst",
+   "name": "Financial Analyst",
+   "level_id": "financial_analyst_v1",
+   "rooms": 147,
+   "model_rooms": 51,
+   "sample": "sample-harbor-row.json",
+   "bind_as": "in/financial-data.json",
+   "third_party": true,
+   "register_output": "financial analyst script rooms registered: 96"
+  },
+  {
+   "pack": "month-end-close",
+   "name": "Month-End Close",
+   "level_id": "month_end_close_v1",
+   "rooms": 96,
+   "model_rooms": 14,
+   "sample": "sample-close-pack.md",
+   "bind_as": "in/close-pack.md",
+   "third_party": true,
+   "register_output": "month-end close script rooms registered: 82"
+  },
+  {
+   "pack": "contractor-1099",
+   "name": "Contractor 1099 Tracking",
+   "level_id": "contractor_1099_v1",
+   "rooms": 44,
+   "model_rooms": 8,
+   "sample": "sample-harbor-row-contractors.json",
+   "bind_as": "in/contractor-payments.json",
+   "third_party": true,
+   "register_output": "contractor 1099 script rooms registered: 36"
+  },
+  {
+   "pack": "client-profitability",
+   "name": "Client Profitability",
+   "level_id": "client_profitability_v1",
+   "rooms": 48,
+   "model_rooms": 6,
+   "sample": "sample-tidewater-clients.json",
+   "bind_as": "in/client-jobs.json",
+   "third_party": true,
+   "register_output": "client profitability script rooms registered: 42"
+  },
+  {
+   "pack": "rea-investigation",
+   "name": "REA Investigation",
+   "level_id": "rea_investigation_v2",
+   "rooms": 139,
+   "model_rooms": 50,
+   "sample": "sample-rea-evidence.md",
+   "bind_as": "in/rea-evidence.md",
+   "third_party": false,
+   "register_output": "REA script rooms registered: 89"
+  },
+  {
+   "pack": "videogame-builder",
+   "name": "Videogame Builder",
+   "level_id": "videogame_builder_v2",
+   "rooms": 235,
+   "model_rooms": 124,
+   "sample": "sample-game-pitch.md",
+   "bind_as": "in/game-pitch.md",
+   "third_party": false,
+   "register_output": "game script rooms registered: 111"
+  },
+  {
+   "pack": "tax-prep",
+   "name": "Tax Prep",
+   "level_id": "tax_prep_v1",
+   "rooms": 171,
+   "model_rooms": 70,
+   "sample": "sample-larkfield-studio-expenses.json",
+   "bind_as": "in/expenses.json",
+   "third_party": true,
+   "register_output": "tax prep script rooms registered: 101"
+  },
+  {
+   "pack": "three-statement-tieout",
+   "name": "Three-Statement Tie-Out",
+   "level_id": "three_statement_tieout_v1",
+   "rooms": 172,
+   "model_rooms": 4,
+   "sample": "sample-larkspur-lane-model.json",
+   "bind_as": "in/three-statement-model.json",
+   "third_party": true,
+   "register_output": "three-statement tie-out script rooms registered: 168"
+  },
+  {
+   "pack": "archify",
+   "name": "Archify",
+   "level_id": "archify_v2",
+   "rooms": 189,
+   "model_rooms": 84,
+   "sample": "sample-brief-seed-kiosk.md",
+   "bind_as": "in/diagram-brief.md",
+   "third_party": false,
+   "register_output": "archify script rooms registered: 104"
+  },
+  {
+   "pack": "craft-anything",
+   "name": "Craft-Anything",
+   "level_id": "craft_anything_v2",
+   "rooms": 163,
+   "model_rooms": 72,
+   "sample": "sample-study-tallybird.md",
+   "bind_as": "in/study-brief.md",
+   "third_party": false,
+   "register_output": "craft script rooms registered: 91"
+  }
+ ]
+}

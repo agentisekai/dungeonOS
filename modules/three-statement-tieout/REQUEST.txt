@@ -1,0 +1,1 @@
+Check this three-statement model against the tie-out rules and tell me which rules hold, which do not and by how much, and which could not be checked.

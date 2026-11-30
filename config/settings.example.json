@@ -1,0 +1,34 @@
+{
+ "port": 8090,
+ "service": "dungeonos",
+ "database": "dungeonos",
+ "instance_name": "dungeonos-local",
+ "postgres_port": 5432,
+ "model_server": "http://127.0.0.1:11434",
+ "model": "gpt-oss:20b",
+ "model_think": "low",
+ "model_context_tokens": 8192,
+ "model_output_tokens": 4096,
+ "model_calls_at_once": 2,
+ "rooms_in_motion": 4,
+ "standing_rooms": 100,
+ "work_folders": [],
+ "pathfinder": "on",
+ "pathfinder_label": "Pathfinder is an unfinished alpha: it may fail or build something that is not right. Check what it makes; anything it saves is untested.",
+ "web_lookup_domains": [],
+ "console_hosts": [],
+ "machines": [
+  {
+   "name": "gpu-box",
+   "address": "gpu-box.example.internal",
+   "roles": ["model"],
+   "via": "ssh",
+   "ssh_user": "me",
+   "model_port": 11434,
+   "local_port": 11500,
+   "model_digest": ""
+  }
+ ],
+ "cleanup": {"probe_days": 1, "finished_job_days": 0},
+ "docker_context": "default"
+}

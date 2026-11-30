@@ -1,0 +1,44 @@
+.hud-overlay:has(.dungeon-level-panel){width:min(620px,calc(100vw - 32px));bottom:auto;max-height:calc(100dvh - 150px)}
+.hud-overlay:has(.dungeon-level-panel) .hud-overlay-body{max-height:calc(100dvh - 220px);overflow:auto;overscroll-behavior:contain}
+.dungeon-level-panel{min-width:0;overflow-wrap:anywhere}
+.dungeon-level-panel h3{font-size:14px;margin:18px 0 9px}
+.dungeon-level-panel h4{font-size:13px;margin:0 0 6px}
+.level-summary{font-weight:600;margin:0 0 8px}
+.level-note,.level-binding{font-size:12px;line-height:1.5;margin:6px 0;color:#afc7d0}
+.level-port{min-width:0;margin:10px 0;padding:12px;border:1px solid #365866;border-radius:8px}
+.level-port legend{font-size:13px;font-weight:600;padding:0 5px;max-width:100%;overflow-wrap:anywhere}
+.level-field{display:flex;flex-direction:column;gap:5px;font-size:12px;margin:10px 0}
+.level-field[hidden]{display:none}
+.level-field select,.level-field input{width:100%;min-width:0;max-width:100%;box-sizing:border-box}
+.level-port button,.level-member button{font-size:12px;padding:6px 10px}
+.level-check{display:block;white-space:pre-wrap;overflow-wrap:anywhere;font-size:11px;line-height:1.5;margin:6px 0}
+.level-checks{font-size:12px;color:#b8d5e0}
+.level-missing,.level-error{font-size:12px;line-height:1.5;color:#f3bd88}
+.level-error:not([hidden]){padding:10px;border:1px solid #946b44;border-radius:6px}
+.level-members{display:grid;gap:7px}
+.level-member{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:12px}
+.level-member>span{min-width:0}
+.level-member button{flex-shrink:0}
+@media(max-width:520px){.hud-overlay:has(.dungeon-level-panel){width:calc(100vw - 20px)}.level-port{padding:10px}.level-member{align-items:flex-start}}
+.level-acceptance{font-size:12px;line-height:1.5;margin:7px 0}
+.level-technical{margin-top:10px;font-size:11px;color:#afc7d0}
+.level-technical summary{cursor:pointer;padding:3px 0}
+.level-frame-boundary{fill:#244554;fill-opacity:.12;stroke:#6094a8;stroke-width:1.5;stroke-dasharray:7 5;pointer-events:none}
+.level-frame-header{cursor:pointer;outline:none}
+.level-frame-heading-bg{fill:#183744;stroke:#6094a8;stroke-width:1}
+.level-frame-header:hover .level-frame-heading-bg,.level-frame-header:focus .level-frame-heading-bg{fill:#285267;stroke:#a0d5e9;stroke-width:2}
+.level-frame-title{fill:#e1f1f8;font-size:13px;font-weight:600;pointer-events:none}
+.level-frame-status{fill:#b8d3df;font-size:10px;pointer-events:none}
+.level-list-card{border:1px solid #365866;border-radius:8px;padding:12px;margin:12px 0}
+.level-list-card h3{margin-top:0}
+.level-list-output{padding:8px 0;border-top:1px solid #29434e}
+.level-list-output h4{margin:0;font-size:12px}
+.level-output-properties{font-size:12px;line-height:1.5;margin:6px 0;color:#c7e1eb}
+.level-list-card button{font-size:12px;padding:6px 10px;margin-top:8px}
+.dungeon-level-frame[data-run-state="passed"] .level-frame-heading-bg{stroke:#89c9aa;fill:#224837}
+.dungeon-level-frame[data-run-state="failed"] .level-frame-heading-bg{stroke:#e5a095;fill:#583631}
+.dungeon-level-frame[data-run-state="running"] .level-frame-heading-bg,.dungeon-level-frame[data-run-state="checking"] .level-frame-heading-bg{stroke:#e4cb85;fill:#4d4930}
+.level-summary[data-run-state="passed"],.level-live-summary[data-run-state="passed"]{color:#a6dec0}
+.level-summary[data-run-state="failed"],.level-live-summary[data-run-state="failed"]{color:#eeb4a8}
+.level-summary[data-run-state="running"],.level-summary[data-run-state="checking"],.level-live-summary[data-run-state="running"],.level-live-summary[data-run-state="checking"]{color:#e4d194}
+.unbound-part .board-card-bg{fill:transparent;stroke-dasharray:7 5;}

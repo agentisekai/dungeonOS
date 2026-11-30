@@ -1,0 +1,19 @@
+FROM python:3.12-slim
+
+# Non-root user for Fog-of-War room execution; /room/in is root-owned (0555)
+RUN useradd --create-home --shell /bin/bash roomuser \
+    && mkdir -p /room/in /room/out /room/work \
+    && chown root:root /room/in \
+    && chmod 555 /room/in \
+    && chown -R roomuser:roomuser /room/out /room/work
+
+USER roomuser
+WORKDIR /room/work
+
+ENV HOME=/room/work \
+    TMPDIR=/room/work \
+    DUNGEON_IN=/room/in \
+    DUNGEON_OUT=/room/out \
+    DUNGEON_WORK=/room/work \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1

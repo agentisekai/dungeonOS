@@ -1,0 +1,184 @@
+#!/usr/bin/env bash
+# DungeonOS control: dungeonos start | stop | restart | status | open | logs | apply | modules | check | cleanup | export | connect | uninstall | version
+set -euo pipefail
+SELF=$(readlink -f "$0"); APP=$(cd "$(dirname "$SELF")/.." && pwd); HOME_DIR=$(cd "$APP/.." && pwd)
+PY="$HOME_DIR/python/bin/python3"; VPY="$HOME_DIR/venv/bin/python"; SETTINGS="$HOME_DIR/settings.json"
+get() { "$PY" -c 'import json,sys; d=json.load(open(sys.argv[1])); v=d.get(sys.argv[2], sys.argv[3]); print(v if not isinstance(v,(list,dict)) else json.dumps(v))' "$SETTINGS" "$1" "${2:-}"; }
+[ -f "$SETTINGS" ] || { echo "no settings file at $SETTINGS: run setup.sh first"; exit 1; }
+SERVICE=$(get service dungeonos); PORT=$(get port 8090); DATABASE=$(get database dungeonos); export PGPORT=$(get postgres_port 5432)
+URL="http://127.0.0.1:$PORT"
+units() { ls "$HOME_DIR/data/units" 2>/dev/null || true; }
+room_tag() { "$PY" -c 'import hashlib,sys; from pathlib import Path; print(hashlib.sha256(str(Path(sys.argv[1]).resolve()).encode()).hexdigest()[:8])' "$HOME_DIR/data/runtime"; }
+up() { curl -fsS -m 3 -o /dev/null "$URL/api/status" 2>/dev/null; }
+
+cmd=${1:-status}; shift || true
+case "$cmd" in
+  version) echo "DungeonOS preview $(cat "$APP/VERSION"), build $("$PY" -c 'import json,sys; print(json.load(open(sys.argv[1]))["build_id"])' "$APP/BUILD.json")";;
+
+  apply)  # settings.json -> engine configuration and systemd units
+    "$PY" "$APP/lib/apply_settings.py" "$HOME_DIR" | { [ "${1:-}" = --quiet ] && cat >/dev/null || cat; }
+    for unit in $(units); do sudo install -m 644 "$HOME_DIR/data/units/$unit" "/etc/systemd/system/$unit"; done
+    # a link that is no longer in the settings goes away
+    for old in /etc/systemd/system/"$SERVICE"-model-link-*.service; do
+      [ -e "$old" ] || continue
+      [ -e "$HOME_DIR/data/units/$(basename "$old")" ] || { sudo systemctl disable -q --now "$(basename "$old")" || true; sudo rm -f "$old"; }
+    done
+    sudo systemctl daemon-reload
+    sudo systemctl enable -q "$SERVICE.service" "$SERVICE-cleanup.timer"
+    for unit in $(units); do case "$unit" in *-model-link-*) sudo systemctl enable -q --now "$unit";; esac; done
+    sudo systemctl start "$SERVICE-cleanup.timer"
+    if systemctl is-active -q "$SERVICE"; then sudo systemctl restart "$SERVICE"; echo "settings applied; engine restarted"; fi;;
+
+  start)
+    sudo systemctl start "$SERVICE"
+    for _ in $(seq 1 60); do up && break; sleep 1; done
+    up && echo "DungeonOS is running: http://localhost:$PORT" || { echo "the engine did not answer on port $PORT; last lines of its log:"; sudo journalctl -u "$SERVICE" -n 25 --no-pager; exit 1; };;
+
+  stop)
+    sudo systemctl stop "$SERVICE"
+    # Standing rooms carry this engine's own tag in their name (made from its runtime folder). Only those are
+    # taken down: another engine on the same Docker may be built from the very same image.
+    ids=$(sudo docker ps -aq --filter "name=^dsh_hot_$(room_tag)_" 2>/dev/null || true)
+    [ -z "$ids" ] || sudo docker rm -f $ids >/dev/null 2>&1 || true
+    echo "DungeonOS is stopped";;
+
+  restart) "$SELF" stop >/dev/null; "$SELF" start;;
+
+  open)
+    up || "$SELF" start
+    if grep -qi microsoft /proc/version 2>/dev/null && command -v explorer.exe >/dev/null 2>&1; then explorer.exe "http://localhost:$PORT" || true
+    elif command -v xdg-open >/dev/null 2>&1; then xdg-open "http://localhost:$PORT" >/dev/null 2>&1 || true; fi
+    echo "console and chat with Fox: http://localhost:$PORT";;
+
+  logs) sudo journalctl -u "$SERVICE" -n "${1:-80}" --no-pager;;
+
+  modules)  # install the shipped modules and Test each; options: --no-test, --only <pack>, --again
+    up || "$SELF" start
+    PYTHONPATH="$APP/engine:$APP/kernel" "$VPY" "$APP/lib/install_modules.py" "$HOME_DIR" "$@";;
+
+  cleanup) "$PY" "$APP/lib/cleanup.py" "$HOME_DIR" "$@";;
+
+  check)  # two messages to Fox: one a shipped module should catch, one for Pathfinder (or its off reply)
+    up || "$SELF" start
+    "$PY" "$APP/lib/chat_check.py" "$HOME_DIR" "$@";;
+
+  status)
+    echo "DungeonOS preview $(cat "$APP/VERSION") in $HOME_DIR"
+    printf '  %-16s %s\n' "engine" "$(systemctl is-active "$SERVICE" 2>/dev/null || true) (service $SERVICE, port $PORT)"
+    if up; then curl -fsS -m 8 "$URL/api/status" | "$PY" -c 'import json,sys; d=json.load(sys.stdin); print("  %-16s %s" % ("queue", d.get("queue"))); e=d.get("worker_error"); print("  %-16s %s" % ("worker", e or "ok"))' || true
+    else printf '  %-16s %s\n' "console" "not answering on port $PORT"; fi
+    "$PY" - "$HOME_DIR" <<'PY'
+import json, shutil, subprocess, sys, urllib.request
+from pathlib import Path
+home = Path(sys.argv[1]); settings = json.loads((home / 'settings.json').read_text())
+config = json.loads((home / 'data/config/config.json').read_text()) if (home / 'data/config/config.json').is_file() else {}
+row = lambda key, value: print('  %-16s %s' % (key, value))
+endpoint = ((config.get('models') or {}).get('local-main') or {}).get('endpoint', settings.get('model_server'))
+try:
+    tags = json.loads(urllib.request.urlopen(endpoint + '/api/tags', timeout=6).read())
+    found = next((m for m in tags.get('models', []) if m.get('name') == settings['model']), None)
+    row('model server', f"{endpoint} answers; {settings['model']} " + (f"present ({found.get('digest', '')[:12]})" if found else 'NOT there'))
+    for machine in settings.get('machines') or []:
+        want = machine.get('model_digest')
+        if 'model' in (machine.get('roles') or []) and want and found and not str(found.get('digest', '')).startswith(want):
+            row('', f"WARNING: the model on approved machine {machine['name']} is not the one that was approved ({want[:12]})")
+except Exception as error:
+    row('model server', f'{endpoint} does not answer ({type(error).__name__})')
+for machine in settings.get('machines') or []:
+    if 'model' in (machine.get('roles') or []):
+        unit = f"{settings['service']}-model-link-{machine['name']}"
+        state = subprocess.run(['systemctl', 'is-active', unit], capture_output=True, text=True).stdout.strip()
+        row('model link', f"{machine['name']} ({machine.get('address')}): {state}")
+gpu = shutil.which('nvidia-smi') and subprocess.run(['nvidia-smi', '--query-gpu=name,memory.used,memory.total', '--format=csv,noheader'], capture_output=True, text=True).stdout.strip()
+row('graphics card', gpu or 'none visible')
+row('pathfinder', str(settings.get('pathfinder', 'on')) + ' (unfinished alpha)')
+report = home / 'data/modules-report.json'
+if report.is_file():
+    for pack, m in json.loads(report.read_text()).get('modules', {}).items():
+        row('module', f"{m['name']}: " + ('Tested' if m.get('tested') else ('installed, not tested' + (': ' + m['why'][:90] if m.get('why') else ''))))
+else:
+    row('modules', 'not installed yet (dungeonos modules)')
+def size(path):
+    try:
+        return subprocess.run(['du', '-sh', str(path)], capture_output=True, text=True).stdout.split()[0]
+    except Exception:
+        return '?'
+row('data', f"{size(home / 'data')} in {home / 'data'} (runtime {size(home / 'data/runtime')})")
+PY
+    ;;
+
+  export)  # everything that is the user's, in one file: settings, engine data, work folder, the database
+    OUT=${1:-$HOME/dungeonos-export-$(date +%Y%m%d-%H%M%S).tar.gz}
+    TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
+    pg_dump -d "$DATABASE" --no-owner > "$TMP/database.sql" 2>/dev/null || echo "note: the database could not be dumped (is PostgreSQL running?)"
+    cp "$SETTINGS" "$TMP/settings.json"; cp "$APP/VERSION" "$TMP/VERSION"
+    "$PY" - "$SETTINGS" > "$TMP/work-folders.txt" <<'PY'
+import json, sys
+print('\n'.join(json.load(open(sys.argv[1])).get('work_folders') or []))
+PY
+    ARGS=(-C "$TMP" database.sql settings.json VERSION work-folders.txt -C "$HOME_DIR" --exclude=data/runtime/designer/gate-probes --exclude=data/units data)
+    while read -r folder; do
+      [ -n "$folder" ] && [ -d "$folder" ] || continue
+      case "$folder" in "$HOME_DIR"/data/*) ;; *) ARGS+=(-C "$(dirname "$folder")" "$(basename "$folder")");; esac
+    done < "$TMP/work-folders.txt"
+    tar -czf "$OUT" "${ARGS[@]}"
+    echo "exported to $OUT ($(du -h "$OUT" | cut -f1))"
+    grep -qi microsoft /proc/version 2>/dev/null && echo "on Windows this file is inside Ubuntu; copy it out, for example: cp \"$OUT\" /mnt/c/Users/<you>/Documents/" || true;;
+
+  connect)  # register the engine with Claude Code / Codex on this machine; no machine name is written anywhere
+    LAUNCH="$APP/bin/dungeonos-mcp"; DONE="$HOME_DIR/data/connected.txt"; : > "$DONE.new"
+    if command -v claude >/dev/null 2>&1; then
+      claude mcp remove dungeon-os-local >/dev/null 2>&1 || true
+      claude mcp add --scope user dungeon-os-local -- "$LAUNCH" >/dev/null && { echo "Claude Code: registered as dungeon-os-local"; echo claude >> "$DONE.new"; }
+    fi
+    if command -v codex >/dev/null 2>&1 || [ -f "$HOME/.codex/config.toml" ]; then
+      CFG="$HOME/.codex/config.toml"; mkdir -p "$HOME/.codex"; touch "$CFG"
+      if ! grep -q '^\[mcp_servers.dungeon-os-local\]' "$CFG"; then
+        cp "$CFG" "$CFG.before-dungeonos"
+        printf '\n[mcp_servers.dungeon-os-local]\ncommand = "%s"\nargs = []\n' "$LAUNCH" >> "$CFG"
+      fi
+      echo "Codex: registered as dungeon-os-local (backup: $CFG.before-dungeonos)"; echo codex >> "$DONE.new"
+    fi
+    mv "$DONE.new" "$DONE"
+    [ -s "$DONE" ] || echo "neither Claude Code nor Codex was found on this machine"
+    echo "from another program or machine, the command to register is:  $LAUNCH   (it reads the engine address from settings.json, or from DUNGEONOS_URL)"
+    grep -qi microsoft /proc/version 2>/dev/null && echo "from Windows:  wsl.exe -d ${WSL_DISTRO_NAME:-<this Ubuntu>} -- $LAUNCH" || true;;
+
+  uninstall)  # options: --yes (no questions), --no-export, --keep-data
+    YES=0; EXPORT=1; KEEP=0
+    for a in "$@"; do case "$a" in --yes) YES=1;; --no-export) EXPORT=0;; --keep-data) KEEP=1;; esac; done
+    if [ "$YES" = 0 ]; then
+      read -r -p "Remove DungeonOS from $HOME_DIR (service, database, room image, files)? yes/no [no] " a; [ "$a" = yes ] || { echo "nothing was removed"; exit 0; }
+      [ "$KEEP" = 1 ] || { read -r -p "Export your data to one file first? yes/no [yes] " a; [ "${a:-yes}" = yes ] || EXPORT=0; }
+    fi
+    if [ "$EXPORT" = 1 ] && [ "$KEEP" = 0 ]; then "$SELF" export "$HOME/dungeonos-export-$(date +%Y%m%d-%H%M%S).tar.gz"; fi
+    "$SELF" stop >/dev/null 2>&1 || true
+    for unit in $(units) "$SERVICE.service"; do
+      sudo systemctl disable -q --now "$unit" 2>/dev/null || true; sudo rm -f "/etc/systemd/system/$unit"
+    done
+    sudo systemctl daemon-reload
+    if [ -f "$HOME_DIR/data/connected.txt" ]; then
+      grep -qx claude "$HOME_DIR/data/connected.txt" && claude mcp remove dungeon-os-local >/dev/null 2>&1 || true
+      if grep -qx codex "$HOME_DIR/data/connected.txt" && [ -f "$HOME/.codex/config.toml" ]; then
+        "$PY" - "$HOME/.codex/config.toml" <<'PY'
+import re, sys
+path = sys.argv[1]; text = open(path).read()
+open(path, 'w').write(re.sub(r'\n?\[mcp_servers\.dungeon-os-local\]\n(?:(?!\[).*\n?)*', '\n', text))
+PY
+      fi
+    fi
+    sudo docker rmi -f "dungeonos-room:$(cat "$APP/VERSION")" >/dev/null 2>&1 || true
+    if [ "$KEEP" = 0 ]; then
+      dropdb --if-exists "$DATABASE" 2>/dev/null || sudo -u postgres dropdb -p "$PGPORT" --if-exists "$DATABASE" || true
+      # the engine seals finished rooms read-only; give the owner the right to delete them first
+      cd /; chmod -R u+rwX "$HOME_DIR" 2>/dev/null || true; rm -rf "$HOME_DIR"
+      echo "DungeonOS is removed."
+    else
+      cd /; rm -rf "$HOME_DIR/app" "$HOME_DIR/venv" "$HOME_DIR/python" "$HOME_DIR/dungeonos"
+      echo "DungeonOS is removed; your data stays in $HOME_DIR/data, settings.json and the database $DATABASE."
+    fi
+    echo "Left in place on purpose: PostgreSQL, Docker, Ollama and its models, the python:3.12-slim base image, work folders outside $HOME_DIR."
+    echo "To remove those too: sudo apt-get remove postgresql docker.io ; ollama rm <model> ; sudo docker rmi python:3.12-slim";;
+
+  *) echo "usage: dungeonos start | stop | restart | status | open | logs [n] | apply | modules [--no-test|--only <pack>|--again] | check | cleanup [--dry-run] | export [file] | connect | uninstall [--yes|--no-export|--keep-data] | version"; exit 2;;
+esac

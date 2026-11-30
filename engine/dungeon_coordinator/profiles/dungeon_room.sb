@@ -1,0 +1,63 @@
+(version 1)
+(deny default)
+
+;; 1. Process Execution & Fork Controls
+(allow process-exec
+    (literal "/bin/sh")
+    (literal "/bin/bash")
+    (literal "/bin/zsh")
+    (subpath "/usr/bin")
+    (subpath "/bin")
+    (subpath "/opt/homebrew/bin")
+    (subpath "/opt/homebrew/Cellar")
+    (subpath (param "PYTHON_BIN_DIR"))
+    (subpath (param "PYTHON_REAL_BIN_DIR")))
+(allow process-fork)
+(allow signal (target self))
+(allow process-info-pidinfo (target self))
+(allow sysctl-read)
+
+;; 2. Filesystem Read: Strict Allowlist (Blocks /Users, /Volumes, and outside repos)
+(allow file-read-metadata)
+(allow file-map-executable)
+(allow file-read*
+    (literal "/")
+    (subpath (param "ROOM_DIR"))
+    (subpath "/usr/lib")
+    (subpath "/usr/share")
+    (subpath "/System/Library")
+    (subpath "/System/Cryptexes")
+    (subpath "/System/Volumes/Preboot")
+    (subpath "/Library/Apple")
+    (subpath "/private/etc")
+    (subpath "/private/var/db")
+    (subpath "/opt/homebrew/lib")
+    (subpath "/opt/homebrew/Cellar")
+    (subpath "/opt/homebrew/opt")
+    (subpath "/opt/homebrew/Frameworks")
+    (subpath "/bin")
+    (subpath "/usr/bin")
+    (subpath (param "PYTHON_PREFIX"))
+    (subpath (param "PYTHON_BASE_PREFIX"))
+    (subpath (param "PYTHON_BIN_DIR"))
+    (literal "/dev/null")
+    (literal "/dev/urandom")
+    (literal "/dev/random")
+    (literal "/dev/dtracehelper"))
+
+;; 3. Filesystem Write: Confined Strictly to Ephemeral Room Clone
+(allow file-write*
+    (subpath (param "ROOM_DIR"))
+    (literal "/dev/null")
+    (literal "/dev/dtracehelper"))
+
+;; 4. Anti-DEC Kernel & Block-Swap Guards
+(deny system-fsctl)
+(deny device*)
+(deny file-write-setugid)
+(deny file-write-flags)
+(deny file-write-mode (subpath "/bin") (subpath "/usr/bin") (subpath "/opt/homebrew"))
+
+;; 5. Network & Localhost Blackout
+(deny network*)
+(deny mach-lookup (global-name-regex #"^com\.apple\.network.*"))

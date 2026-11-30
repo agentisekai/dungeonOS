@@ -1,0 +1,10 @@
+DungeonOS (engine, kernel, console and the modules written for it)
+Copyright (c) 2026 agentIsekai
+
+Licensed under either of
+  - the MIT licence (LICENSE-MIT), or
+  - the Apache License, Version 2.0 (LICENSE-APACHE),
+at your option.
+
+This bundle also carries software and data that belong to others and keep their own licences:
+see THIRD-PARTY-NOTICES.md, and the vendor/ folder and CREDITS.md of each module under modules/.

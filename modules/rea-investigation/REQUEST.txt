@@ -1,0 +1,1 @@
+Does Lantern Notes send the text of a note off the device?

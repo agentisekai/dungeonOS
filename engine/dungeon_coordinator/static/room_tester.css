@@ -1,0 +1,32 @@
+.room-test-report-status{padding:12px 14px;margin:12px 0;border:1px solid #365866;border-radius:8px;background:#0d2530}
+.room-test-report-status h3,.room-smoke-reports h3{font-size:14px;margin:0 0 8px}
+.room-test-report-status button,.room-test-report-view button{font-size:12px;padding:7px 10px}
+.room-smoke-report{border:1px solid #3a6670;border-radius:8px;padding:13px 15px;margin:12px 0;overflow-wrap:anywhere}
+.room-smoke-report h4{font-size:14px;margin:0 0 7px}
+.room-report-state{font-size:12px;font-weight:600;color:#c2dfe7;margin:7px 0}
+.room-report-meta,.room-report-files,.room-report-gates,.room-report-limit{font-size:12px;line-height:1.5;margin:6px 0;overflow-wrap:anywhere}
+.room-report-meta,.room-report-limit{color:#abc5cf}
+.room-report-receipt{font-size:11px;margin-top:10px}
+.room-report-receipt summary{color:#a7cbd9;cursor:pointer;padding:4px 0}
+.room-report-hash{white-space:pre-wrap;overflow-wrap:anywhere;font-family:monospace;font-size:10px}
+.room-report-receipt p{overflow-wrap:anywhere}
+.hud-overlay:has(.room-test-report-view){width:min(640px,calc(100vw - 28px));bottom:auto;max-height:calc(100dvh - 150px)}
+.hud-overlay:has(.room-test-report-view) .hud-overlay-body{max-height:calc(100dvh - 220px);overflow:auto;overscroll-behavior:contain}
+.room-test-report-view{min-width:0;overflow-wrap:anywhere}
+.room-test-report-view>h3{font-size:16px;margin:0 0 10px}
+@media(max-width:520px){.room-smoke-report{padding:11px}.room-test-report-status{padding:10px}}
+.room-test-intro{font-size:13px;line-height:1.5;margin:0 0 14px;color:#c4dce5}
+.room-test-input-names{font-size:12px;line-height:1.5;color:#b9d4df;margin:7px 0;overflow-wrap:anywhere}
+.room-test-attachments{font-size:12px;margin:10px 0}
+.room-test-attachments>summary,.room-test-advanced>summary{cursor:pointer;color:#afd2df;padding:6px 0}
+.room-test-attachments label{margin:9px 0}
+.room-test-primary{margin:13px 0}
+.room-test-primary .room-test-run{background:#21e1cc;color:#052c2a;border-color:#21e1cc;font-weight:600;font-size:13px;padding:9px 14px}
+.room-tester-workbench>.room-test-report-status{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;padding:7px 10px;margin:9px 0}
+.room-tester-workbench>.room-test-report-status p{margin:2px 0}
+.room-tester-workbench>.room-test-report-status button{padding:4px 8px}
+.room-test-advanced{margin-top:18px;border-top:1px solid #365866;padding-top:9px;font-size:12px}
+.room-test-advanced>button{font-size:12px;margin:8px 7px 0 0}
+.room-test-advanced:not([open])>*:not(summary){display:none}
+
+.room-test-report-status:empty{display:none}

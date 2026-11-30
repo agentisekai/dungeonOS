@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Run and inspect DungeonOS workflows from chat.">
+  <title>dungeonOS by agentIsekai — Pull-Only Workspace</title>
+  <link rel="stylesheet" href="pull_ui.css">
+  <script src="pull_ui.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <h1>dungeonOS</h1>
+      <span>by agentIsekai</span>
+    </div>
+    <button id="new-session-btn" type="button" class="btn-ghost" disabled>New chat</button>
+  </header>
+
+  <main class="workspace">
+    <section class="chat-column" id="chat-column" aria-label="Conversation">
+      <div class="chat-stream" id="chat-stream">
+        <div class="msg msg-agent">
+          <p class="welcome-label">Pull-Only UI</p>
+          <h2>What are you working on?</h2>
+          <p>Choose a module and describe the task. Review the brief before Pathfinder runs.</p>
+        </div>
+        <div id="conversation" role="log" aria-label="Chat messages"></div>
+      </div>
+      <form class="composer" id="composer-form">
+        <div class="composer-fields">
+          <label for="module-select">Module</label>
+          <select id="module-select" required disabled></select>
+          <div id="module-inputs" class="module-inputs" hidden></div>
+        </div>
+        <div class="composer-task">
+          <label class="sr-only" for="chat-input">Describe your task</label>
+          <textarea id="chat-input" rows="2" placeholder="Describe your task…" required disabled></textarea>
+          <button id="composer-submit" type="submit" class="btn-primary" disabled>Prepare brief</button>
+        </div>
+      </form>
+      <p id="chat-status" class="status" role="status"></p>
+    </section>
+
+    <aside class="drawer" id="process-drawer" aria-labelledby="drawer-title" hidden>
+      <div class="drawer-head">
+        <div>
+          <h2 id="drawer-title">Process</h2>
+          <p class="drawer-sub" id="drawer-sub" role="status"></p>
+        </div>
+        <button id="close-drawer-btn" type="button" class="btn-ghost" aria-label="Close process drawer">Close</button>
+      </div>
+      <div id="run-summary" class="run-summary" hidden></div>
+      <ol class="room-dag" id="room-dag" aria-label="Run rooms"></ol>
+      <section class="room-editor" id="room-editor" aria-labelledby="editor-room-title" hidden>
+        <h3 id="editor-room-title"></h3>
+        <div id="editor-detail"></div>
+      </section>
+    </aside>
+  </main>
+</body>
+</html>

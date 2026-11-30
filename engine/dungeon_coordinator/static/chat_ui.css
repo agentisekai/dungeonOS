@@ -1,0 +1,104 @@
+.hud-overlay.hud-chat{width:min(780px,calc(100vw - 30px))}
+.hud-chat .hud-overlay-body{display:flex;flex:1;min-height:0;overflow:hidden}
+#owl-chat{display:flex;flex-direction:column;width:100%;height:100%;min-height:0;margin:0}
+#owl-chat>.row{display:flex;flex-wrap:wrap;gap:8px;flex-shrink:0}
+#owl-chat>[role=status]{margin:10px 0;font-size:12px;flex-shrink:0}
+#owl-chat #conversation{flex:1;height:auto;min-height:80px;margin:0;overflow:auto;overflow-wrap:anywhere;padding:8px 4px}
+#owl-chat #chat-form{flex-shrink:0;display:grid;grid-template-columns:1fr auto;gap:8px;align-items:end}
+#owl-chat #chat-form label{grid-column:1/-1;margin:10px 0 0}
+#owl-chat #chat-form textarea{min-height:64px;max-height:120px;resize:none}
+#owl-chat #chat-form button{margin:0;min-height:42px}
+#owl-chat>p:last-child{font-size:12px;margin:8px 0 0;flex-shrink:0}
+.workspace>.run-tools{grid-column:1/-1}
+@media(max-width:480px){#owl-chat>.row{gap:5px}#owl-chat>.row button{font-size:11px;padding:6px 8px}#owl-chat #chat-form textarea{min-height:56px}#owl-chat #conversation{min-height:60px}}
+
+/* Fox docked on the left; dungeon runs on the right (owner, 2026-11-27). */
+:root{--owl-w:400px}
+#owl-dock{position:fixed;top:56px;left:0;bottom:0;width:var(--owl-w);z-index:40;box-sizing:border-box;padding:14px 16px;background:#081420;border-right:1px solid var(--game-line,#1f3a4a);display:flex}
+#owl-dock #owl-chat{height:100%}
+#owl-dock .owl-close{display:none}
+#owl-dock .owl-mode[aria-pressed=true]{border-color:#2fd3c6}
+body.owl-docked #board-view{left:var(--owl-w)!important}
+body.owl-docked .request-desk{left:calc(var(--owl-w) + 20px)}
+body.owl-docked .hud-camera,body.owl-docked .hud-room-navigation{left:calc(var(--owl-w) + 20px)}
+body.owl-docked .hud-hint{left:calc(var(--owl-w) + 240px)}
+body.owl-docked .hud-shade{left:var(--owl-w)}
+body.owl-docked.game-mode #error{left:calc(var(--owl-w) + 20px)}
+/* Just chat: the run side is hidden and the chat takes the page. */
+body.owl-just-chat #owl-dock{width:auto;right:0;justify-content:center}
+body.owl-just-chat #owl-dock #owl-chat{max-width:860px}
+body.owl-just-chat #board-view{visibility:hidden}
+body.owl-just-chat .request-desk,body.owl-just-chat .hud-camera,body.owl-just-chat .hud-room-navigation,body.owl-just-chat .hud-hint,body.owl-just-chat .hud-link-key{display:none!important}
+@media(max-width:899px){
+  /* Narrow window: the chat is the focus. Map opens the map; Menu > Fox comes back. */
+  #owl-dock{width:auto;right:0;z-index:80}
+  body.owl-map-open #owl-dock{display:none}
+  #owl-dock .owl-close{display:inline-block}
+  body.owl-docked:not(.owl-map-open) #board-view{visibility:hidden}
+  body.owl-docked:not(.owl-map-open) :is(.hud-camera,.hud-room-navigation,.hud-hint,.hud-link-key,.map-header){display:none!important}
+  body.owl-docked #board-view{left:0!important}
+  body.owl-docked .request-desk,body.owl-docked .hud-camera,body.owl-docked .hud-room-navigation,body.owl-docked.game-mode #error{left:20px}
+  body.owl-docked .hud-hint{left:240px}
+  body.owl-docked .hud-shade{left:0}
+  .hud-room-window,.hud-overlay{z-index:90}
+}
+}
+
+/* Fox's run panel sits under the chat; you type only to Fox. */
+#owl-dock{flex-direction:column;gap:10px}
+#owl-dock #owl-chat{flex:1;min-height:0}
+#owl-dock .owl-run-desk{position:static;width:auto;flex-shrink:0;max-height:45%;overflow:auto}
+#owl-dock .owl-run-desk #request-prompt{display:none}
+body.owl-just-chat #owl-dock{align-items:center}
+body.owl-just-chat #owl-dock #owl-chat{width:100%}
+body.owl-just-chat #owl-dock .owl-run-desk{display:none}
+.owl-offer{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 12px}
+.owl-offer .owl-offer-run{border-color:#2fd3c6}
+/* The board name is the header of the map, centered over it. */
+.map-header{position:fixed;top:64px;left:var(--owl-w,0);right:0;z-index:12;text-align:center;pointer-events:none}
+.map-header .hud-map-title{display:inline-block;font-size:18px;font-weight:600;padding:4px 14px;background:#081420cc;border-radius:8px;pointer-events:auto}
+body.owl-just-chat .map-header{display:none}
+@media(max-width:899px){.map-header{left:0}}
+#owl-chat #conversation p{white-space:pre-wrap}
+
+/* Run and chat are one: the run panel's own box is hidden; files and run status live in the chat. */
+#owl-dock .owl-run-desk{display:none!important}
+#owl-chat #chat-form{grid-template-columns:auto 1fr auto}
+#owl-chat #chat-form textarea{grid-column:2}
+#owl-chat #chat-form .owl-attach{grid-column:1;grid-row:2;min-width:42px;font-size:16px;padding:0}
+#owl-chat #chat-form button[type=submit]{grid-column:3;grid-row:2}
+#owl-chat .owl-files:empty{display:none}
+#owl-chat .owl-files{margin:8px 0 0;flex-shrink:0;max-height:140px;overflow:auto}
+#owl-chat .owl-run-status{margin:8px 0 0;flex-shrink:0;text-align:left;font-size:12px;width:100%}
+body.owl-just-chat #owl-chat .owl-attach,body.owl-just-chat #owl-chat .owl-files,body.owl-just-chat #owl-chat .owl-run-status{display:none}
+
+/* Room windows pop up in the middle of the map, over the room they belong to (owner, 2026-11-27). */
+body.owl-docked .hud-room-window{right:auto;left:calc(var(--owl-w) + (100vw - var(--owl-w)) / 2);transform:translateX(-50%);
+  top:max(72px,calc(50dvh - 330px));height:min(660px,calc(100dvh - 110px));width:min(560px,calc(100vw - var(--owl-w) - 40px))}
+@media(max-width:899px){body.owl-docked .hud-room-window{left:50%;width:calc(100vw - 20px)}}
+
+.map-header .air-badge{margin-left:10px;pointer-events:auto;font-size:12px;padding:3px 10px;border-radius:999px;vertical-align:middle}
+.map-header .air-badge.on{border-color:#e0b44a;color:#f1d48a}
+
+/* Runner results: answers, pictures and files from local runners / Codex, inside the conversation. */
+.owl-runner{border:1px solid #29485a;border-radius:10px;padding:10px 12px;margin:8px 0 12px;background:#0c1b29}
+.owl-runner.working{border-style:dashed;opacity:.85}
+.owl-runner.failed{border-color:#7a3b44}
+.owl-runner-body{white-space:pre-wrap;margin-top:6px}
+.owl-runner-files{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.owl-runner .owl-img{max-width:100%;max-height:420px;border-radius:8px;display:block}
+.owl-runner .owl-file{font-size:12px}
+.owl-runner details{margin-top:8px;font-size:12px;opacity:.8}
+.owl-runner details pre{white-space:pre-wrap;max-height:160px;overflow:auto}
+
+/* Picture question card (owner, 2026-11-27): quick choices instead of a back-and-forth. */
+.owl-picture{display:grid;gap:10px;margin:6px 0 14px;padding:12px;border:1px solid var(--game-line,#1f3a4a);border-radius:10px;background:#0b1b29}
+.owl-picture label{display:grid;gap:4px;margin:0;font-size:12px}
+.owl-picture input[type=text]{width:100%;box-sizing:border-box}
+.owl-picture .owl-chip-row{display:grid;gap:4px;font-size:12px}
+.owl-picture .owl-chips{display:flex;flex-wrap:wrap;gap:6px}
+.owl-picture .owl-chips button{margin:0;padding:5px 10px;border-radius:999px;font-size:12px;min-height:30px}
+.owl-picture .owl-chips button[aria-checked=true]{border-color:#2fd3c6;background:#2fd3c622}
+.owl-picture .owl-chips button:disabled{opacity:.45}
+.owl-picture>p{margin:0;font-size:11px}
+.owl-picture>button[type=submit]{justify-self:start}

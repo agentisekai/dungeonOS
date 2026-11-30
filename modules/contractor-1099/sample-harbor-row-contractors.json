@@ -1,0 +1,34 @@
+{
+  "_description": "MADE-UP sample for the Contractor 1099 Tracking level. Harbor Row Builders and every vendor, payment and amount here are invented.",
+  "tax_year": 2026,
+  "payer": "Harbor Row Builders (made-up sample)",
+  "thresholds": {"reportable": 2000, "approaching": 1500},
+  "vendors": [
+    {"name": "Ortiz Tile Setting", "aliases": ["Ortiz Tile"], "entity": "sole proprietor", "w9_on_file": true, "pays_for": "services"},
+    {"name": "Kessler Electric LLC", "entity": "llc", "w9_on_file": true, "pays_for": "services"},
+    {"name": "Brightline Plumbing Inc", "entity": "s corporation", "w9_on_file": true, "pays_for": "services"},
+    {"name": "Dana Whitlock", "entity": "individual", "w9_on_file": false, "pays_for": "services"},
+    {"name": "Marlow and Finch LLP", "entity": "partnership", "w9_on_file": true, "pays_for": "legal"},
+    {"name": "Northgate Lumber Supply", "entity": "c corporation", "w9_on_file": true, "pays_for": "goods"},
+    {"name": "Paulo Reyes Painting", "entity": "individual", "w9_on_file": true, "pays_for": "services"}
+  ],
+  "payments": [
+    {"date": "2026-02-10", "payee": "Ortiz Tile Setting", "amount": 1800.00, "method": "check", "kind": "services", "memo": "Alder Street bath tile"},
+    {"date": "2026-04-22", "payee": "Ortiz Tile", "amount": 2400.00, "method": "check", "kind": "services", "memo": "Kitchen backsplash, two jobs"},
+    {"date": "2026-06-03", "payee": "Ortiz Tile Setting", "amount": 950.00, "method": "check", "kind": "services", "memo": "Shower pan"},
+    {"date": "2026-06-03", "payee": "Ortiz Tile Setting", "amount": 950.00, "method": "check", "kind": "services", "memo": "Shower pan"},
+    {"date": "2026-08-14", "payee": "Ortiz Tile Setting", "amount": 600.00, "method": "card", "kind": "services", "memo": "Paid on the company card"},
+    {"date": "2025-12-28", "payee": "Ortiz Tile Setting", "amount": 700.00, "method": "check", "kind": "services", "memo": "Last year's final draw"},
+    {"date": "2026-03-05", "payee": "Kessler Electric LLC", "amount": 1200.00, "method": "ach", "kind": "services", "memo": "Panel upgrade"},
+    {"date": "2026-07-19", "payee": "Kessler Electric LLC", "amount": 550.00, "method": "ach", "memo": "Service call"},
+    {"date": "2026-07-30", "payee": "Kessler Electric LLC", "amount": -150.00, "method": "ach", "kind": "services", "memo": "Refund of overpayment"},
+    {"date": "2026-05-12", "payee": "Brightline Plumbing Inc", "amount": 4300.00, "method": "check", "kind": "services", "memo": "Rough-in, two baths"},
+    {"date": "2026-01-20", "payee": "Dana Whitlock", "amount": 1100.00, "method": "check", "kind": "services", "memo": "Drafting"},
+    {"date": "2026-09-08", "payee": "Dana Whitlock", "amount": 1100.00, "method": "check", "kind": "services", "memo": "Drafting"},
+    {"date": "2026-10-02", "payee": "Marlow and Finch LLP", "amount": 2500.00, "method": "check", "kind": "legal", "memo": "Contract review"},
+    {"date": "2026-04-01", "payee": "Northgate Lumber Supply", "amount": 6480.00, "method": "ach", "kind": "goods", "memo": "Framing lumber"},
+    {"date": "2026-05-30", "payee": "Paulo Reyes Painting", "amount": 900.00, "method": "check", "kind": "services", "memo": "Interior, Alder Street"},
+    {"date": "2026-09-21", "payee": "P. Reyes Paint", "amount": 1250.00, "method": "cash", "kind": "services", "memo": "Exterior trim"},
+    {"date": "2026-11-04", "payee": "Summit Dumpster Rental", "amount": 480.00, "method": "check", "kind": "services", "memo": "Roll-off, one week"}
+  ]
+}

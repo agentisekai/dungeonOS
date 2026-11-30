@@ -1,0 +1,10 @@
+.output-finder form,.output-finder .piece-results{display:grid;gap:12px}
+.output-finder label{display:grid;gap:5px;font-size:12px;color:#b8cbd4}
+.output-finder input,.output-finder select,.output-finder textarea{box-sizing:border-box;min-width:0;width:100%;max-width:100%}
+.output-finder textarea{min-height:64px}
+.piece-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.output-finder details>label{margin-top:10px}
+.piece-result{border:1px solid #3a5261;border-radius:8px;padding:12px;overflow-wrap:anywhere}
+.piece-result h3{margin:0 0 6px;font-size:15px}.piece-result p{font-size:12px;line-height:1.5;margin:7px 0}
+.piece-result button{font-size:12px;margin:8px 7px 0 0}.piece-declared{border-left:3px solid #65d1c9}.piece-unknown{border-left:3px solid #c6aa72}
+@media(max-width:600px){.piece-fields{grid-template-columns:1fr}.hud-overlay:has(.output-finder){width:calc(100vw - 20px)}}

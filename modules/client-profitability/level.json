@@ -1,0 +1,2667 @@
+{
+  "dungeon_id": "client_profitability_v1",
+  "label": "Client Profitability (every row one fate, figures tied out, pasted by id)",
+  "notes": "Converted 2026-11-29 from openaccountant/skills business/client-profitability (MIT). Starter file: in/client-jobs.json (period, settings, clients on file, income rows, cost rows, hours rows). Scripts give every row one fate, total each client, allocate overhead only by the basis the file states, rank by margin, mark the margins below the mark, tie every figure out against the export by other code and write one line per figure; the report is those lines pasted by id under the quote lock. One kind of model room: for a name that is not in the client list, which client on file it may be (an id or none); that is only a mark and nothing is merged. Unassigned rows stay in no client's figures and are listed. A margin without income is not computable, never zero. The receipt computes ready and whether the figures are complete. No advice is given.",
+  "canvas": {
+    "width": 1480,
+    "height": 720,
+    "grid": 40
+  },
+  "rooms": [
+    {
+      "id": "A_check_input",
+      "label": "Check the starter file (script)",
+      "skill": "isekai/cp-check-input",
+      "station_id": "cp-check-input",
+      "purpose": "Is the starter file usable: a period, clients with names, income and cost rows with a date and an amount. Names every problem; fixes none.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "in/client-jobs.json"
+      ],
+      "depends_on": [],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/input-check.json",
+          "kind": "json_subset",
+          "expected": {
+            "readable": true
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/input-check.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Know the data",
+      "constraints": [
+        {
+          "id": "check-has-its-lists",
+          "check": {
+            "path": "out/input-check.json",
+            "kind": "json_type_map",
+            "expected": {
+              "problems": "array",
+              "problem_count": "integer"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "A_clients",
+      "label": "Number the clients (script)",
+      "skill": "isekai/cp-clients",
+      "station_id": "cp-clients",
+      "purpose": "The clients on file, one labelled line each (C01, C02, ...), so a room points at a client instead of copying a name.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "in/client-jobs.json"
+      ],
+      "depends_on": [],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/clients.md",
+          "kind": "regex_match",
+          "expected": {
+            "pattern": "(?m)\\AC0[01]: \\S",
+            "sample": "C01: A client.\n"
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/clients.md"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Know the data"
+    },
+    {
+      "id": "A_clients_store",
+      "label": "Store of the clients (script)",
+      "skill": "isekai/cp-clients-store",
+      "station_id": "cp-clients-store",
+      "purpose": "The labelled client names as fingerprinted pieces.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/clients.md"
+      ],
+      "depends_on": [
+        "A_clients.out/clients.md"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/clients-store.json",
+          "kind": "json_type_map",
+          "expected": {
+            "source_sha256": "string",
+            "pieces": "array"
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/clients-store.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Know the data"
+    },
+    {
+      "id": "A_fates",
+      "label": "Give every row one fate (script)",
+      "skill": "isekai/cp-fates",
+      "station_id": "cp-fates",
+      "purpose": "Each income, cost and hours row: excluded by the file, outside the period, overhead, counted for a client on the list, or unassigned.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "in/client-jobs.json",
+        "out/input-check.json"
+      ],
+      "depends_on": [
+        "A_check_input.out/input-check.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/fates.json",
+          "kind": "json_one_of",
+          "expected": {
+            "key": "ran",
+            "allowed": [
+              "yes",
+              "no"
+            ]
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/fates.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Tally",
+      "constraints": [
+        {
+          "id": "fates-has-its-rows",
+          "check": {
+            "path": "out/fates.json",
+            "kind": "json_type_map",
+            "expected": {
+              "rows": "array"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "A_fates_gate",
+      "label": "Fates gate (script)",
+      "skill": "isekai/cp-fates-gate",
+      "station_id": "cp-fates-gate",
+      "purpose": "Every row of the file has exactly one fate and the fates add up to the file: income and costs to the cent, hours to the hundredth.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "in/client-jobs.json",
+        "out/fates.json"
+      ],
+      "depends_on": [
+        "A_fates.out/fates.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/fates-check.json",
+          "kind": "json_subset",
+          "expected": {
+            "ok": true,
+            "wrong": []
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/fates-check.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Tally"
+    },
+    {
+      "id": "A_tally",
+      "label": "Direct figures per client (script)",
+      "skill": "isekai/cp-tally",
+      "station_id": "cp-tally",
+      "purpose": "Per client: income, direct costs, direct profit, direct margin, hours. And what stayed outside every client, by name and by reason.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "in/client-jobs.json",
+        "out/fates.json"
+      ],
+      "depends_on": [
+        "A_fates.out/fates.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/tally.json",
+          "kind": "json_one_of",
+          "expected": {
+            "key": "ran",
+            "allowed": [
+              "yes",
+              "no"
+            ]
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/tally.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Tally",
+      "constraints": [
+        {
+          "id": "tally-has-its-clients",
+          "check": {
+            "path": "out/tally.json",
+            "kind": "json_type_map",
+            "expected": {
+              "clients": "array"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "A_overhead",
+      "label": "Allocate overhead (script)",
+      "skill": "isekai/cp-overhead",
+      "station_id": "cp-overhead",
+      "purpose": "Overhead shared among clients by income share, only when the file states that basis; otherwise left unallocated and said so.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/tally.json"
+      ],
+      "depends_on": [
+        "A_tally.out/tally.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/overhead.json",
+          "kind": "json_one_of",
+          "expected": {
+            "key": "allocated",
+            "allowed": [
+              "yes",
+              "no"
+            ]
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/overhead.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Tally",
+      "constraints": [
+        {
+          "id": "overhead-has-its-rows",
+          "check": {
+            "path": "out/overhead.json",
+            "kind": "json_type_map",
+            "expected": {
+              "rows": "array"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "A_rank",
+      "label": "Rank by margin (script)",
+      "skill": "isekai/cp-rank",
+      "station_id": "cp-rank",
+      "purpose": "The clients in order of margin, highest first, by a stated rule. A client with no computable margin is not ranked.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/tally.json",
+        "out/overhead.json"
+      ],
+      "depends_on": [
+        "A_tally.out/tally.json",
+        "A_overhead.out/overhead.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/rank.json",
+          "kind": "json_one_of",
+          "expected": {
+            "key": "ran",
+            "allowed": [
+              "yes",
+              "no"
+            ]
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/rank.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Tally",
+      "constraints": [
+        {
+          "id": "rank-has-its-lists",
+          "check": {
+            "path": "out/rank.json",
+            "kind": "json_type_map",
+            "expected": {
+              "ranked": "array",
+              "unranked": "array"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "A_low_margin",
+      "label": "Mark the low margins (script)",
+      "skill": "isekai/cp-low-margin",
+      "station_id": "cp-low-margin",
+      "purpose": "Which clients have a margin below the mark: the file's when it states one, else the skill's.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/tally.json",
+        "out/overhead.json"
+      ],
+      "depends_on": [
+        "A_tally.out/tally.json",
+        "A_overhead.out/overhead.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/low-margin.json",
+          "kind": "json_one_of",
+          "expected": {
+            "key": "ran",
+            "allowed": [
+              "yes",
+              "no"
+            ]
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/low-margin.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Tally",
+      "constraints": [
+        {
+          "id": "low-margin-has-its-rows",
+          "check": {
+            "path": "out/low-margin.json",
+            "kind": "json_type_map",
+            "expected": {
+              "rows": "array",
+              "below": "array"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "A_export",
+      "label": "Export the rows that count (script)",
+      "skill": "isekai/cp-export",
+      "station_id": "cp-export",
+      "purpose": "Every row that is in some figure (counted for a client, or overhead) as a CSV, one row each.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/fates.json"
+      ],
+      "depends_on": [
+        "A_fates.out/fates.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/client-rows.csv",
+          "kind": "csv_table",
+          "expected": {
+            "min_rows": 1
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/client-rows.csv"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Tally"
+    },
+    {
+      "id": "A_tie",
+      "label": "Tie out the figures (script)",
+      "skill": "isekai/cp-tie",
+      "station_id": "cp-tie",
+      "purpose": "Every figure per client again, from the export alone and by other code; each must equal the tally, the overhead, the rank and the marks.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/tally.json",
+        "out/overhead.json",
+        "out/rank.json",
+        "out/low-margin.json",
+        "out/client-rows.csv"
+      ],
+      "depends_on": [
+        "A_tally.out/tally.json",
+        "A_overhead.out/overhead.json",
+        "A_rank.out/rank.json",
+        "A_low_margin.out/low-margin.json",
+        "A_export.out/client-rows.csv"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/tie.json",
+          "kind": "json_subset",
+          "expected": {
+            "ok": true,
+            "mismatches": []
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/tie.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Tally"
+    },
+    {
+      "id": "A_table",
+      "label": "The table per client (script)",
+      "skill": "isekai/cp-table",
+      "station_id": "cp-table",
+      "purpose": "The skill's table as a CSV: client, income, direct costs, overhead allocated, profit, margin, and a TOTAL row.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/tally.json",
+        "out/overhead.json",
+        "out/rank.json",
+        "out/low-margin.json"
+      ],
+      "depends_on": [
+        "A_tally.out/tally.json",
+        "A_overhead.out/overhead.json",
+        "A_rank.out/rank.json",
+        "A_low_margin.out/low-margin.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/client-profitability.csv",
+          "kind": "csv_table",
+          "expected": {
+            "min_rows": 1
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/client-profitability.csv"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Tally"
+    },
+    {
+      "id": "A_table_gate",
+      "label": "Table gate (script)",
+      "skill": "isekai/cp-table-gate",
+      "station_id": "cp-table-gate",
+      "purpose": "In every row of the table profit is income less direct costs less overhead; the columns add up to the TOTAL; income and costs equal the export.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/client-profitability.csv",
+        "out/tally.json",
+        "out/overhead.json",
+        "out/client-rows.csv"
+      ],
+      "depends_on": [
+        "A_table.out/client-profitability.csv",
+        "A_tally.out/tally.json",
+        "A_overhead.out/overhead.json",
+        "A_export.out/client-rows.csv"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/table-check.json",
+          "kind": "json_subset",
+          "expected": {
+            "ok": true,
+            "wrong": []
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/table-check.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Tally"
+    },
+    {
+      "id": "U_names",
+      "label": "Number the unlisted names (script)",
+      "skill": "isekai/cp-names",
+      "station_id": "cp-names",
+      "purpose": "Each name in the rows that is not in the client list, one labelled line (N01, N02, ...).",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/tally.json"
+      ],
+      "depends_on": [
+        "A_tally.out/tally.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/names.md",
+          "kind": "regex_match",
+          "expected": {
+            "pattern": "(?m)\\AN0[01]: \\S",
+            "sample": "N01: A name.\n"
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/names.md"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Unlisted names"
+    },
+    {
+      "id": "U_names_store",
+      "label": "Store of the unlisted names (script)",
+      "skill": "isekai/cp-names-store",
+      "station_id": "cp-names-store",
+      "purpose": "The labelled names as fingerprinted pieces.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/names.md"
+      ],
+      "depends_on": [
+        "U_names.out/names.md"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/names-store.json",
+          "kind": "json_type_map",
+          "expected": {
+            "source_sha256": "string",
+            "pieces": "array"
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/names-store.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Unlisted names"
+    },
+    {
+      "id": "U_slot_01",
+      "label": "Name slot 1 (script)",
+      "skill": "isekai/cp-name-slot-01",
+      "station_id": "cp-name-slot-01",
+      "purpose": "Unlisted name number 1, pasted by id; EMPTY-SLOT and the answer when there is no such name or no client list.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/names-store.json",
+        "out/clients-store.json"
+      ],
+      "depends_on": [
+        "U_names_store.out/names-store.json",
+        "A_clients_store.out/clients-store.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/name-slot-01.md",
+          "kind": "regex_match",
+          "expected": {
+            "pattern": "\\A(?:Name: [^\\n]+\\n\\Z|EMPTY-SLOT\\n\\{\"same\": \"(?:no-such-name|none)\"\\}\\n\\Z)",
+            "sample": "Name: J Smith Kitchen\n"
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/name-slot-01.md"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Unlisted names"
+    },
+    {
+      "id": "U_slot_02",
+      "label": "Name slot 2 (script)",
+      "skill": "isekai/cp-name-slot-02",
+      "station_id": "cp-name-slot-02",
+      "purpose": "Unlisted name number 2, pasted by id; EMPTY-SLOT and the answer when there is no such name or no client list.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/names-store.json",
+        "out/clients-store.json"
+      ],
+      "depends_on": [
+        "U_names_store.out/names-store.json",
+        "A_clients_store.out/clients-store.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/name-slot-02.md",
+          "kind": "regex_match",
+          "expected": {
+            "pattern": "\\A(?:Name: [^\\n]+\\n\\Z|EMPTY-SLOT\\n\\{\"same\": \"(?:no-such-name|none)\"\\}\\n\\Z)",
+            "sample": "Name: J Smith Kitchen\n"
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/name-slot-02.md"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Unlisted names"
+    },
+    {
+      "id": "U_slot_03",
+      "label": "Name slot 3 (script)",
+      "skill": "isekai/cp-name-slot-03",
+      "station_id": "cp-name-slot-03",
+      "purpose": "Unlisted name number 3, pasted by id; EMPTY-SLOT and the answer when there is no such name or no client list.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/names-store.json",
+        "out/clients-store.json"
+      ],
+      "depends_on": [
+        "U_names_store.out/names-store.json",
+        "A_clients_store.out/clients-store.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/name-slot-03.md",
+          "kind": "regex_match",
+          "expected": {
+            "pattern": "\\A(?:Name: [^\\n]+\\n\\Z|EMPTY-SLOT\\n\\{\"same\": \"(?:no-such-name|none)\"\\}\\n\\Z)",
+            "sample": "Name: J Smith Kitchen\n"
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/name-slot-03.md"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Unlisted names"
+    },
+    {
+      "id": "U_slot_04",
+      "label": "Name slot 4 (script)",
+      "skill": "isekai/cp-name-slot-04",
+      "station_id": "cp-name-slot-04",
+      "purpose": "Unlisted name number 4, pasted by id; EMPTY-SLOT and the answer when there is no such name or no client list.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/names-store.json",
+        "out/clients-store.json"
+      ],
+      "depends_on": [
+        "U_names_store.out/names-store.json",
+        "A_clients_store.out/clients-store.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/name-slot-04.md",
+          "kind": "regex_match",
+          "expected": {
+            "pattern": "\\A(?:Name: [^\\n]+\\n\\Z|EMPTY-SLOT\\n\\{\"same\": \"(?:no-such-name|none)\"\\}\\n\\Z)",
+            "sample": "Name: J Smith Kitchen\n"
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/name-slot-04.md"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Unlisted names"
+    },
+    {
+      "id": "U_slot_05",
+      "label": "Name slot 5 (script)",
+      "skill": "isekai/cp-name-slot-05",
+      "station_id": "cp-name-slot-05",
+      "purpose": "Unlisted name number 5, pasted by id; EMPTY-SLOT and the answer when there is no such name or no client list.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/names-store.json",
+        "out/clients-store.json"
+      ],
+      "depends_on": [
+        "U_names_store.out/names-store.json",
+        "A_clients_store.out/clients-store.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/name-slot-05.md",
+          "kind": "regex_match",
+          "expected": {
+            "pattern": "\\A(?:Name: [^\\n]+\\n\\Z|EMPTY-SLOT\\n\\{\"same\": \"(?:no-such-name|none)\"\\}\\n\\Z)",
+            "sample": "Name: J Smith Kitchen\n"
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/name-slot-05.md"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Unlisted names"
+    },
+    {
+      "id": "U_slot_06",
+      "label": "Name slot 6 (script)",
+      "skill": "isekai/cp-name-slot-06",
+      "station_id": "cp-name-slot-06",
+      "purpose": "Unlisted name number 6, pasted by id; EMPTY-SLOT and the answer when there is no such name or no client list.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/names-store.json",
+        "out/clients-store.json"
+      ],
+      "depends_on": [
+        "U_names_store.out/names-store.json",
+        "A_clients_store.out/clients-store.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/name-slot-06.md",
+          "kind": "regex_match",
+          "expected": {
+            "pattern": "\\A(?:Name: [^\\n]+\\n\\Z|EMPTY-SLOT\\n\\{\"same\": \"(?:no-such-name|none)\"\\}\\n\\Z)",
+            "sample": "Name: J Smith Kitchen\n"
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/name-slot-06.md"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Unlisted names"
+    },
+    {
+      "id": "U_slots_quoted",
+      "label": "Name slots read back (script)",
+      "skill": "isekai/cp-name-slots-quoted",
+      "station_id": "cp-name-slots-quoted",
+      "purpose": "The name each slot shows, as a quote; the lock holds each to the list of names byte for byte.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/name-slot-01.md",
+        "out/name-slot-02.md",
+        "out/name-slot-03.md",
+        "out/name-slot-04.md",
+        "out/name-slot-05.md",
+        "out/name-slot-06.md",
+        "out/names-store.json",
+        "out/names.md"
+      ],
+      "depends_on": [
+        "U_slot_01.out/name-slot-01.md",
+        "U_slot_02.out/name-slot-02.md",
+        "U_slot_03.out/name-slot-03.md",
+        "U_slot_04.out/name-slot-04.md",
+        "U_slot_05.out/name-slot-05.md",
+        "U_slot_06.out/name-slot-06.md",
+        "U_names_store.out/names-store.json",
+        "U_names.out/names.md"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/name-slots-quoted.json",
+          "kind": "json_pieces_match_store",
+          "expected": {
+            "store": "out/names-store.json",
+            "source": "out/names.md",
+            "key": "picks",
+            "min": 0,
+            "max": 6
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/name-slots-quoted.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Unlisted names"
+    },
+    {
+      "id": "U_same_01",
+      "label": "Is name 1 a client on file?",
+      "skill": "isekai/client-profitability",
+      "purpose": "Is name 1 a client on file?",
+      "mission": "Read out/name-slot-01.md. It holds a client name as someone typed it on a bookkeeping row. out/clients-store.json holds the clients on file, one piece each, with an id such as C9 and a text that is the client's name; sha256 is a fingerprint for a checker and tells you nothing. Answer one question: is this name one of those clients under another spelling or a short form? Pick the closest one if there is one; a script checks your pick and nothing is merged on your word. Write out/same-01.json as one JSON object: {\"same\": \"yes\", \"client\": [{\"id\": \"C9\"}]} with the id of that client, or {\"same\": \"none\"} when it is none of them. Do not copy any text.",
+      "instructions": "Read out/name-slot-01.md. It holds a client name as someone typed it on a bookkeeping row. out/clients-store.json holds the clients on file, one piece each, with an id such as C9 and a text that is the client's name; sha256 is a fingerprint for a checker and tells you nothing. Answer one question: is this name one of those clients under another spelling or a short form? Pick the closest one if there is one; a script checks your pick and nothing is merged on your word. Write out/same-01.json as one JSON object: {\"same\": \"yes\", \"client\": [{\"id\": \"C9\"}]} with the id of that client, or {\"same\": \"none\"} when it is none of them. Do not copy any text.",
+      "inputs": [
+        "out/name-slot-01.md",
+        "out/clients-store.json"
+      ],
+      "depends_on": [
+        "U_slot_01.out/name-slot-01.md",
+        "A_clients_store.out/clients-store.json"
+      ],
+      "model": "local-main",
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/same-01.json",
+          "kind": "json_one_of",
+          "expected": {
+            "key": "same",
+            "allowed": [
+              "yes",
+              "none",
+              "no-such-name"
+            ]
+          }
+        }
+      ],
+      "source_skill": "client-profitability",
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "constraints": [
+        {
+          "id": "yes-points-at-a-client",
+          "when": {
+            "path": "out/same-01.json",
+            "key": "same",
+            "equals": "yes"
+          },
+          "check": {
+            "path": "out/same-01.json",
+            "kind": "json_pieces_match_store",
+            "expected": {
+              "store": "out/clients-store.json",
+              "key": "client",
+              "max": 3,
+              "ids_only": true
+            }
+          }
+        }
+      ],
+      "gate_type": "",
+      "outputs": [
+        "out/same-01.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Unlisted names"
+    },
+    {
+      "id": "U_same_02",
+      "label": "Is name 2 a client on file?",
+      "skill": "isekai/client-profitability",
+      "purpose": "Is name 2 a client on file?",
+      "mission": "Read out/name-slot-02.md. It holds a client name as someone typed it on a bookkeeping row. out/clients-store.json holds the clients on file, one piece each, with an id such as C9 and a text that is the client's name; sha256 is a fingerprint for a checker and tells you nothing. Answer one question: is this name one of those clients under another spelling or a short form? Pick the closest one if there is one; a script checks your pick and nothing is merged on your word. Write out/same-02.json as one JSON object: {\"same\": \"yes\", \"client\": [{\"id\": \"C9\"}]} with the id of that client, or {\"same\": \"none\"} when it is none of them. Do not copy any text.",
+      "instructions": "Read out/name-slot-02.md. It holds a client name as someone typed it on a bookkeeping row. out/clients-store.json holds the clients on file, one piece each, with an id such as C9 and a text that is the client's name; sha256 is a fingerprint for a checker and tells you nothing. Answer one question: is this name one of those clients under another spelling or a short form? Pick the closest one if there is one; a script checks your pick and nothing is merged on your word. Write out/same-02.json as one JSON object: {\"same\": \"yes\", \"client\": [{\"id\": \"C9\"}]} with the id of that client, or {\"same\": \"none\"} when it is none of them. Do not copy any text.",
+      "inputs": [
+        "out/name-slot-02.md",
+        "out/clients-store.json"
+      ],
+      "depends_on": [
+        "U_slot_02.out/name-slot-02.md",
+        "A_clients_store.out/clients-store.json"
+      ],
+      "model": "local-main",
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/same-02.json",
+          "kind": "json_one_of",
+          "expected": {
+            "key": "same",
+            "allowed": [
+              "yes",
+              "none",
+              "no-such-name"
+            ]
+          }
+        }
+      ],
+      "source_skill": "client-profitability",
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "constraints": [
+        {
+          "id": "yes-points-at-a-client",
+          "when": {
+            "path": "out/same-02.json",
+            "key": "same",
+            "equals": "yes"
+          },
+          "check": {
+            "path": "out/same-02.json",
+            "kind": "json_pieces_match_store",
+            "expected": {
+              "store": "out/clients-store.json",
+              "key": "client",
+              "max": 3,
+              "ids_only": true
+            }
+          }
+        }
+      ],
+      "gate_type": "",
+      "outputs": [
+        "out/same-02.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Unlisted names"
+    },
+    {
+      "id": "U_same_03",
+      "label": "Is name 3 a client on file?",
+      "skill": "isekai/client-profitability",
+      "purpose": "Is name 3 a client on file?",
+      "mission": "Read out/name-slot-03.md. It holds a client name as someone typed it on a bookkeeping row. out/clients-store.json holds the clients on file, one piece each, with an id such as C9 and a text that is the client's name; sha256 is a fingerprint for a checker and tells you nothing. Answer one question: is this name one of those clients under another spelling or a short form? Pick the closest one if there is one; a script checks your pick and nothing is merged on your word. Write out/same-03.json as one JSON object: {\"same\": \"yes\", \"client\": [{\"id\": \"C9\"}]} with the id of that client, or {\"same\": \"none\"} when it is none of them. Do not copy any text.",
+      "instructions": "Read out/name-slot-03.md. It holds a client name as someone typed it on a bookkeeping row. out/clients-store.json holds the clients on file, one piece each, with an id such as C9 and a text that is the client's name; sha256 is a fingerprint for a checker and tells you nothing. Answer one question: is this name one of those clients under another spelling or a short form? Pick the closest one if there is one; a script checks your pick and nothing is merged on your word. Write out/same-03.json as one JSON object: {\"same\": \"yes\", \"client\": [{\"id\": \"C9\"}]} with the id of that client, or {\"same\": \"none\"} when it is none of them. Do not copy any text.",
+      "inputs": [
+        "out/name-slot-03.md",
+        "out/clients-store.json"
+      ],
+      "depends_on": [
+        "U_slot_03.out/name-slot-03.md",
+        "A_clients_store.out/clients-store.json"
+      ],
+      "model": "local-main",
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/same-03.json",
+          "kind": "json_one_of",
+          "expected": {
+            "key": "same",
+            "allowed": [
+              "yes",
+              "none",
+              "no-such-name"
+            ]
+          }
+        }
+      ],
+      "source_skill": "client-profitability",
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "constraints": [
+        {
+          "id": "yes-points-at-a-client",
+          "when": {
+            "path": "out/same-03.json",
+            "key": "same",
+            "equals": "yes"
+          },
+          "check": {
+            "path": "out/same-03.json",
+            "kind": "json_pieces_match_store",
+            "expected": {
+              "store": "out/clients-store.json",
+              "key": "client",
+              "max": 3,
+              "ids_only": true
+            }
+          }
+        }
+      ],
+      "gate_type": "",
+      "outputs": [
+        "out/same-03.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Unlisted names"
+    },
+    {
+      "id": "U_same_04",
+      "label": "Is name 4 a client on file?",
+      "skill": "isekai/client-profitability",
+      "purpose": "Is name 4 a client on file?",
+      "mission": "Read out/name-slot-04.md. It holds a client name as someone typed it on a bookkeeping row. out/clients-store.json holds the clients on file, one piece each, with an id such as C9 and a text that is the client's name; sha256 is a fingerprint for a checker and tells you nothing. Answer one question: is this name one of those clients under another spelling or a short form? Pick the closest one if there is one; a script checks your pick and nothing is merged on your word. Write out/same-04.json as one JSON object: {\"same\": \"yes\", \"client\": [{\"id\": \"C9\"}]} with the id of that client, or {\"same\": \"none\"} when it is none of them. Do not copy any text.",
+      "instructions": "Read out/name-slot-04.md. It holds a client name as someone typed it on a bookkeeping row. out/clients-store.json holds the clients on file, one piece each, with an id such as C9 and a text that is the client's name; sha256 is a fingerprint for a checker and tells you nothing. Answer one question: is this name one of those clients under another spelling or a short form? Pick the closest one if there is one; a script checks your pick and nothing is merged on your word. Write out/same-04.json as one JSON object: {\"same\": \"yes\", \"client\": [{\"id\": \"C9\"}]} with the id of that client, or {\"same\": \"none\"} when it is none of them. Do not copy any text.",
+      "inputs": [
+        "out/name-slot-04.md",
+        "out/clients-store.json"
+      ],
+      "depends_on": [
+        "U_slot_04.out/name-slot-04.md",
+        "A_clients_store.out/clients-store.json"
+      ],
+      "model": "local-main",
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/same-04.json",
+          "kind": "json_one_of",
+          "expected": {
+            "key": "same",
+            "allowed": [
+              "yes",
+              "none",
+              "no-such-name"
+            ]
+          }
+        }
+      ],
+      "source_skill": "client-profitability",
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "constraints": [
+        {
+          "id": "yes-points-at-a-client",
+          "when": {
+            "path": "out/same-04.json",
+            "key": "same",
+            "equals": "yes"
+          },
+          "check": {
+            "path": "out/same-04.json",
+            "kind": "json_pieces_match_store",
+            "expected": {
+              "store": "out/clients-store.json",
+              "key": "client",
+              "max": 3,
+              "ids_only": true
+            }
+          }
+        }
+      ],
+      "gate_type": "",
+      "outputs": [
+        "out/same-04.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Unlisted names"
+    },
+    {
+      "id": "U_same_05",
+      "label": "Is name 5 a client on file?",
+      "skill": "isekai/client-profitability",
+      "purpose": "Is name 5 a client on file?",
+      "mission": "Read out/name-slot-05.md. It holds a client name as someone typed it on a bookkeeping row. out/clients-store.json holds the clients on file, one piece each, with an id such as C9 and a text that is the client's name; sha256 is a fingerprint for a checker and tells you nothing. Answer one question: is this name one of those clients under another spelling or a short form? Pick the closest one if there is one; a script checks your pick and nothing is merged on your word. Write out/same-05.json as one JSON object: {\"same\": \"yes\", \"client\": [{\"id\": \"C9\"}]} with the id of that client, or {\"same\": \"none\"} when it is none of them. Do not copy any text.",
+      "instructions": "Read out/name-slot-05.md. It holds a client name as someone typed it on a bookkeeping row. out/clients-store.json holds the clients on file, one piece each, with an id such as C9 and a text that is the client's name; sha256 is a fingerprint for a checker and tells you nothing. Answer one question: is this name one of those clients under another spelling or a short form? Pick the closest one if there is one; a script checks your pick and nothing is merged on your word. Write out/same-05.json as one JSON object: {\"same\": \"yes\", \"client\": [{\"id\": \"C9\"}]} with the id of that client, or {\"same\": \"none\"} when it is none of them. Do not copy any text.",
+      "inputs": [
+        "out/name-slot-05.md",
+        "out/clients-store.json"
+      ],
+      "depends_on": [
+        "U_slot_05.out/name-slot-05.md",
+        "A_clients_store.out/clients-store.json"
+      ],
+      "model": "local-main",
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/same-05.json",
+          "kind": "json_one_of",
+          "expected": {
+            "key": "same",
+            "allowed": [
+              "yes",
+              "none",
+              "no-such-name"
+            ]
+          }
+        }
+      ],
+      "source_skill": "client-profitability",
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "constraints": [
+        {
+          "id": "yes-points-at-a-client",
+          "when": {
+            "path": "out/same-05.json",
+            "key": "same",
+            "equals": "yes"
+          },
+          "check": {
+            "path": "out/same-05.json",
+            "kind": "json_pieces_match_store",
+            "expected": {
+              "store": "out/clients-store.json",
+              "key": "client",
+              "max": 3,
+              "ids_only": true
+            }
+          }
+        }
+      ],
+      "gate_type": "",
+      "outputs": [
+        "out/same-05.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Unlisted names"
+    },
+    {
+      "id": "U_same_06",
+      "label": "Is name 6 a client on file?",
+      "skill": "isekai/client-profitability",
+      "purpose": "Is name 6 a client on file?",
+      "mission": "Read out/name-slot-06.md. It holds a client name as someone typed it on a bookkeeping row. out/clients-store.json holds the clients on file, one piece each, with an id such as C9 and a text that is the client's name; sha256 is a fingerprint for a checker and tells you nothing. Answer one question: is this name one of those clients under another spelling or a short form? Pick the closest one if there is one; a script checks your pick and nothing is merged on your word. Write out/same-06.json as one JSON object: {\"same\": \"yes\", \"client\": [{\"id\": \"C9\"}]} with the id of that client, or {\"same\": \"none\"} when it is none of them. Do not copy any text.",
+      "instructions": "Read out/name-slot-06.md. It holds a client name as someone typed it on a bookkeeping row. out/clients-store.json holds the clients on file, one piece each, with an id such as C9 and a text that is the client's name; sha256 is a fingerprint for a checker and tells you nothing. Answer one question: is this name one of those clients under another spelling or a short form? Pick the closest one if there is one; a script checks your pick and nothing is merged on your word. Write out/same-06.json as one JSON object: {\"same\": \"yes\", \"client\": [{\"id\": \"C9\"}]} with the id of that client, or {\"same\": \"none\"} when it is none of them. Do not copy any text.",
+      "inputs": [
+        "out/name-slot-06.md",
+        "out/clients-store.json"
+      ],
+      "depends_on": [
+        "U_slot_06.out/name-slot-06.md",
+        "A_clients_store.out/clients-store.json"
+      ],
+      "model": "local-main",
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/same-06.json",
+          "kind": "json_one_of",
+          "expected": {
+            "key": "same",
+            "allowed": [
+              "yes",
+              "none",
+              "no-such-name"
+            ]
+          }
+        }
+      ],
+      "source_skill": "client-profitability",
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "constraints": [
+        {
+          "id": "yes-points-at-a-client",
+          "when": {
+            "path": "out/same-06.json",
+            "key": "same",
+            "equals": "yes"
+          },
+          "check": {
+            "path": "out/same-06.json",
+            "kind": "json_pieces_match_store",
+            "expected": {
+              "store": "out/clients-store.json",
+              "key": "client",
+              "max": 3,
+              "ids_only": true
+            }
+          }
+        }
+      ],
+      "gate_type": "",
+      "outputs": [
+        "out/same-06.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Unlisted names"
+    },
+    {
+      "id": "U_suggestions",
+      "label": "Collect the suggestions (script)",
+      "skill": "isekai/cp-suggestions",
+      "station_id": "cp-suggestions",
+      "purpose": "What each room said about one unlisted name. A pick is only a mark: do the names share a word, and what would that client's figures be if the two were one. Nothing is merged.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/tally.json",
+        "out/names-store.json",
+        "out/clients-store.json",
+        "out/same-01.json",
+        "out/same-02.json",
+        "out/same-03.json",
+        "out/same-04.json",
+        "out/same-05.json",
+        "out/same-06.json"
+      ],
+      "depends_on": [
+        "A_tally.out/tally.json",
+        "U_names_store.out/names-store.json",
+        "A_clients_store.out/clients-store.json",
+        "U_same_01.out/same-01.json",
+        "U_same_02.out/same-02.json",
+        "U_same_03.out/same-03.json",
+        "U_same_04.out/same-04.json",
+        "U_same_05.out/same-05.json",
+        "U_same_06.out/same-06.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/suggestions.json",
+          "kind": "json_type_map",
+          "expected": {
+            "rows": "array",
+            "not_asked": "array",
+            "asked": "integer",
+            "suggested": "integer"
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/suggestions.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Unlisted names"
+    },
+    {
+      "id": "B_fig_totals",
+      "label": "Figure lines: totals (script)",
+      "skill": "isekai/cp-fig-totals",
+      "station_id": "cp-fig-totals",
+      "purpose": "One labelled line per figure of this kind, formatted by rule (dollars and cents, a margin to one decimal place).",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/tally.json",
+        "out/overhead.json",
+        "out/low-margin.json",
+        "out/fates-check.json"
+      ],
+      "depends_on": [
+        "A_tally.out/tally.json",
+        "A_overhead.out/overhead.json",
+        "A_low_margin.out/low-margin.json",
+        "A_fates_gate.out/fates-check.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/fig-totals.md",
+          "kind": "regex_match",
+          "expected": {
+            "pattern": "(?m)\\ATT01: \\S",
+            "sample": "TT01: A figure line.\n"
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/fig-totals.md"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Figures"
+    },
+    {
+      "id": "B_fig_clients",
+      "label": "Figure lines: clients (script)",
+      "skill": "isekai/cp-fig-clients",
+      "station_id": "cp-fig-clients",
+      "purpose": "One labelled line per figure of this kind, formatted by rule (dollars and cents, a margin to one decimal place).",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/tally.json"
+      ],
+      "depends_on": [
+        "A_tally.out/tally.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/fig-clients.md",
+          "kind": "regex_match",
+          "expected": {
+            "pattern": "(?m)\\ACL01: \\S",
+            "sample": "CL01: A figure line.\n"
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/fig-clients.md"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Figures"
+    },
+    {
+      "id": "B_fig_hours",
+      "label": "Figure lines: hours (script)",
+      "skill": "isekai/cp-fig-hours",
+      "station_id": "cp-fig-hours",
+      "purpose": "One labelled line per figure of this kind, formatted by rule (dollars and cents, a margin to one decimal place).",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/tally.json"
+      ],
+      "depends_on": [
+        "A_tally.out/tally.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/fig-hours.md",
+          "kind": "regex_match",
+          "expected": {
+            "pattern": "(?m)\\AHR01: \\S",
+            "sample": "HR01: A figure line.\n"
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/fig-hours.md"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Figures"
+    },
+    {
+      "id": "B_fig_overhead",
+      "label": "Figure lines: overhead (script)",
+      "skill": "isekai/cp-fig-overhead",
+      "station_id": "cp-fig-overhead",
+      "purpose": "One labelled line per figure of this kind, formatted by rule (dollars and cents, a margin to one decimal place).",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/tally.json",
+        "out/overhead.json"
+      ],
+      "depends_on": [
+        "A_tally.out/tally.json",
+        "A_overhead.out/overhead.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/fig-overhead.md",
+          "kind": "regex_match",
+          "expected": {
+            "pattern": "(?m)\\AOH01: \\S",
+            "sample": "OH01: A figure line.\n"
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/fig-overhead.md"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Figures"
+    },
+    {
+      "id": "B_fig_rank",
+      "label": "Figure lines: rank (script)",
+      "skill": "isekai/cp-fig-rank",
+      "station_id": "cp-fig-rank",
+      "purpose": "One labelled line per figure of this kind, formatted by rule (dollars and cents, a margin to one decimal place).",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/rank.json",
+        "out/low-margin.json"
+      ],
+      "depends_on": [
+        "A_rank.out/rank.json",
+        "A_low_margin.out/low-margin.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/fig-rank.md",
+          "kind": "regex_match",
+          "expected": {
+            "pattern": "(?m)\\ARK01: \\S",
+            "sample": "RK01: A figure line.\n"
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/fig-rank.md"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Figures"
+    },
+    {
+      "id": "B_fig_excluded",
+      "label": "Figure lines: excluded (script)",
+      "skill": "isekai/cp-fig-excluded",
+      "station_id": "cp-fig-excluded",
+      "purpose": "One labelled line per figure of this kind, formatted by rule (dollars and cents, a margin to one decimal place).",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/tally.json"
+      ],
+      "depends_on": [
+        "A_tally.out/tally.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/fig-excluded.md",
+          "kind": "regex_match",
+          "expected": {
+            "pattern": "(?m)\\AXC01: \\S",
+            "sample": "XC01: A figure line.\n"
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/fig-excluded.md"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Figures"
+    },
+    {
+      "id": "B_fig_marks",
+      "label": "Figure lines: marks (script)",
+      "skill": "isekai/cp-fig-marks",
+      "station_id": "cp-fig-marks",
+      "purpose": "One labelled line per figure of this kind, formatted by rule (dollars and cents, a margin to one decimal place).",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/suggestions.json"
+      ],
+      "depends_on": [
+        "U_suggestions.out/suggestions.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/fig-marks.md",
+          "kind": "regex_match",
+          "expected": {
+            "pattern": "(?m)\\AMK01: \\S",
+            "sample": "MK01: A figure line.\n"
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/fig-marks.md"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Figures"
+    },
+    {
+      "id": "B_fig_known",
+      "label": "Figure lines: known (script)",
+      "skill": "isekai/cp-fig-known",
+      "station_id": "cp-fig-known",
+      "purpose": "One labelled line per figure of this kind, formatted by rule (dollars and cents, a margin to one decimal place).",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/input-check.json",
+        "out/tally.json",
+        "out/overhead.json"
+      ],
+      "depends_on": [
+        "A_check_input.out/input-check.json",
+        "A_tally.out/tally.json",
+        "A_overhead.out/overhead.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/fig-known.md",
+          "kind": "regex_match",
+          "expected": {
+            "pattern": "(?m)\\AK[PDM]01: \\S",
+            "sample": "KD01: A figure line.\n"
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/fig-known.md"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Figures"
+    },
+    {
+      "id": "B_figures",
+      "label": "The figures sheet (script)",
+      "skill": "isekai/cp-figures-sheet",
+      "station_id": "cp-figures-sheet",
+      "purpose": "The eight files of figure lines, one after the other: the one source every quote is held to.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/fig-totals.md",
+        "out/fig-clients.md",
+        "out/fig-hours.md",
+        "out/fig-overhead.md",
+        "out/fig-rank.md",
+        "out/fig-excluded.md",
+        "out/fig-marks.md",
+        "out/fig-known.md"
+      ],
+      "depends_on": [
+        "B_fig_totals.out/fig-totals.md",
+        "B_fig_clients.out/fig-clients.md",
+        "B_fig_hours.out/fig-hours.md",
+        "B_fig_overhead.out/fig-overhead.md",
+        "B_fig_rank.out/fig-rank.md",
+        "B_fig_excluded.out/fig-excluded.md",
+        "B_fig_marks.out/fig-marks.md",
+        "B_fig_known.out/fig-known.md"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/figures.md",
+          "kind": "regex_match",
+          "expected": {
+            "pattern": "(?m)^TT01: \\S",
+            "sample": "TT01: A figure line.\n"
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/figures.md"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Figures"
+    },
+    {
+      "id": "B_figures_store",
+      "label": "Store of the figures (script)",
+      "skill": "isekai/cp-figures-store",
+      "station_id": "cp-figures-store",
+      "purpose": "Every line of the sheet as a fingerprinted piece cut out of it.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/figures.md"
+      ],
+      "depends_on": [
+        "B_figures.out/figures.md"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/figures-store.json",
+          "kind": "json_type_map",
+          "expected": {
+            "source_sha256": "string",
+            "pieces": "array"
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/figures-store.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Figures"
+    },
+    {
+      "id": "B_figures_quoted",
+      "label": "Figures read back (script)",
+      "skill": "isekai/cp-figures-quoted",
+      "station_id": "cp-figures-quoted",
+      "purpose": "Every line of the sheet as a quote; the lock holds each to the sheet byte for byte.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/figures.md",
+        "out/figures-store.json"
+      ],
+      "depends_on": [
+        "B_figures.out/figures.md",
+        "B_figures_store.out/figures-store.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/figures-quoted.json",
+          "kind": "json_pieces_match_store",
+          "expected": {
+            "store": "out/figures-store.json",
+            "source": "out/figures.md",
+            "key": "picks",
+            "min": 1,
+            "max": 1000
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/figures-quoted.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Figures"
+    },
+    {
+      "id": "B_figures_gate",
+      "label": "Figures quest gate (script)",
+      "skill": "isekai/cp-figures-gate",
+      "station_id": "cp-figures-gate",
+      "purpose": "No figure without a source: every number written on the sheet equals a number of the starter file, the tally, the overhead, the rank, the marks, the fates or the suggestions; and the sheet has one line per thing those hold.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "in/client-jobs.json",
+        "out/input-check.json",
+        "out/tally.json",
+        "out/overhead.json",
+        "out/rank.json",
+        "out/low-margin.json",
+        "out/fates-check.json",
+        "out/suggestions.json",
+        "out/figures.md"
+      ],
+      "depends_on": [
+        "A_check_input.out/input-check.json",
+        "A_tally.out/tally.json",
+        "A_overhead.out/overhead.json",
+        "A_rank.out/rank.json",
+        "A_low_margin.out/low-margin.json",
+        "A_fates_gate.out/fates-check.json",
+        "U_suggestions.out/suggestions.json",
+        "B_figures.out/figures.md"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/figures-check.json",
+          "kind": "json_subset",
+          "expected": {
+            "ok": true,
+            "unsourced": []
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/figures-check.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Figures"
+    },
+    {
+      "id": "D_report_main",
+      "label": "Report: summary, clients, hours, overhead, ranking, what is in no client (script)",
+      "skill": "isekai/cp-report-main",
+      "station_id": "cp-report-main",
+      "purpose": "Pastes the lines of the sheet that belong here, whole, by id. Types no figure.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/figures-store.json"
+      ],
+      "depends_on": [
+        "B_figures_store.out/figures-store.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/report-main.md",
+          "kind": "contains_all",
+          "expected": [
+            "## Summary",
+            "## By client",
+            "## Overhead",
+            "## Ranking",
+            "## In no client"
+          ]
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/report-main.md"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Report"
+    },
+    {
+      "id": "D_report_known",
+      "label": "Report: known failures and doubts (script)",
+      "skill": "isekai/cp-report-known",
+      "station_id": "cp-report-known",
+      "purpose": "Pastes the marks, problems, doubts and rules, whole, by id.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/figures-store.json"
+      ],
+      "depends_on": [
+        "B_figures_store.out/figures-store.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/report-known.md",
+          "kind": "contains_all",
+          "expected": [
+            "## Known failures and doubts"
+          ]
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/report-known.md"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Report"
+    },
+    {
+      "id": "D_report",
+      "label": "Join the report (script)",
+      "skill": "isekai/cp-report-join",
+      "station_id": "cp-report-join",
+      "purpose": "The two parts in one file.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/report-main.md",
+        "out/report-known.md"
+      ],
+      "depends_on": [
+        "D_report_main.out/report-main.md",
+        "D_report_known.out/report-known.md"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/report.md",
+          "kind": "contains_all",
+          "expected": [
+            "# Client profitability",
+            "## Summary",
+            "## Known failures and doubts"
+          ]
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/report.md"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Report"
+    },
+    {
+      "id": "D_report_quoted",
+      "label": "Report read back (script)",
+      "skill": "isekai/cp-report-quoted",
+      "station_id": "cp-report-quoted",
+      "purpose": "Every pasted line of the report as a quote; the lock holds each to the sheet byte for byte.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/report.md",
+        "out/figures-store.json",
+        "out/figures.md"
+      ],
+      "depends_on": [
+        "D_report.out/report.md",
+        "B_figures_store.out/figures-store.json",
+        "B_figures.out/figures.md"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/report-quoted.json",
+          "kind": "json_pieces_match_store",
+          "expected": {
+            "store": "out/figures-store.json",
+            "source": "out/figures.md",
+            "key": "figures",
+            "min": 1,
+            "max": 1000
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/report-quoted.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Report"
+    },
+    {
+      "id": "D_report_gate",
+      "label": "Report quest gate (script)",
+      "skill": "isekai/cp-report-gate",
+      "station_id": "cp-report-gate",
+      "purpose": "No digit stands outside a pasted line; every line of the sheet is in the report; every mark and doubt is listed at the end.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/report.md",
+        "out/figures-store.json"
+      ],
+      "depends_on": [
+        "D_report.out/report.md",
+        "B_figures_store.out/figures-store.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/report-check.json",
+          "kind": "json_subset",
+          "expected": {
+            "ok": true,
+            "wrong": []
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/report-check.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Report"
+    },
+    {
+      "id": "E_quotes_gate",
+      "label": "Quotes gate (script)",
+      "skill": "isekai/cp-quotes-gate",
+      "station_id": "cp-quotes-gate",
+      "purpose": "Counts the quotes that were read back and held to the stores by their locks.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/figures-quoted.json",
+        "out/name-slots-quoted.json",
+        "out/report-quoted.json"
+      ],
+      "depends_on": [
+        "B_figures_quoted.out/figures-quoted.json",
+        "U_slots_quoted.out/name-slots-quoted.json",
+        "D_report_quoted.out/report-quoted.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/quotes-check.json",
+          "kind": "json_subset",
+          "expected": {
+            "ok": true
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/quotes-check.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Level gate"
+    },
+    {
+      "id": "E_receipt",
+      "label": "Receipt (script)",
+      "skill": "isekai/cp-receipt",
+      "station_id": "cp-receipt",
+      "purpose": "Ready is computed from the gates; whether the figures are complete is computed from what is still unassigned or unallocated; no advice.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/report.md",
+        "out/input-check.json",
+        "out/fates-check.json",
+        "out/tally.json",
+        "out/overhead.json",
+        "out/low-margin.json",
+        "out/tie.json",
+        "out/table-check.json",
+        "out/suggestions.json",
+        "out/figures-check.json",
+        "out/report-check.json",
+        "out/quotes-check.json"
+      ],
+      "depends_on": [
+        "D_report.out/report.md",
+        "A_check_input.out/input-check.json",
+        "A_fates_gate.out/fates-check.json",
+        "A_tally.out/tally.json",
+        "A_overhead.out/overhead.json",
+        "A_low_margin.out/low-margin.json",
+        "A_tie.out/tie.json",
+        "A_table_gate.out/table-check.json",
+        "U_suggestions.out/suggestions.json",
+        "B_figures_gate.out/figures-check.json",
+        "D_report_gate.out/report-check.json",
+        "E_quotes_gate.out/quotes-check.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/receipt.json",
+          "kind": "json_subset",
+          "expected": {
+            "ready": true,
+            "advice_given": false
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/receipt.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Level gate",
+      "constraints": [
+        {
+          "id": "receipt-says-whether-the-figures-are-complete",
+          "check": {
+            "path": "out/receipt.json",
+            "kind": "json_one_of",
+            "expected": {
+              "key": "figures_complete",
+              "allowed": [
+                "yes",
+                "no"
+              ]
+            }
+          }
+        },
+        {
+          "id": "receipt-counts-its-known-failures",
+          "check": {
+            "path": "out/receipt.json",
+            "kind": "json_type_map",
+            "expected": {
+              "summary": "string",
+              "known_failure_count": "integer",
+              "known_failures": "object",
+              "blocked_by": "array"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

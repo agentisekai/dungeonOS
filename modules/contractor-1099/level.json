@@ -1,0 +1,2458 @@
+{
+  "dungeon_id": "contractor_1099_v1",
+  "label": "Contractor 1099 Tracking (every payment one fate, totals tied out, pasted by id)",
+  "notes": "Converted 2026-11-29 from openaccountant/skills business/contractor-tracking (MIT). Starter file: in/contractor-payments.json (tax year, vendors on file, payments). Scripts give every payment one fate, total each vendor, tie the totals out against the export and write one line per figure; the report is those lines pasted by id under the quote lock. One kind of model room: for a payee that is not in the vendor list, which vendor on file it may be (an id or none); that is only a mark and nothing is merged. The threshold comes from the file; the level knows 600 through 2025 and 2,000 for 2026 and says so when they differ. Nothing is filed: the receipt computes ready and whether forms can be prepared, and auto_file is always false. Not tax advice.",
+  "canvas": {
+    "width": 1480,
+    "height": 720,
+    "grid": 40
+  },
+  "rooms": [
+    {
+      "id": "A_check_input",
+      "label": "Check the starter file (script)",
+      "skill": "isekai/con-check-input",
+      "station_id": "con-check-input",
+      "purpose": "Is the starter file usable: a tax year, vendors with names, payments with a payee, an amount and a date. Names every problem; fixes none.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "in/contractor-payments.json"
+      ],
+      "depends_on": [],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/input-check.json",
+          "kind": "json_subset",
+          "expected": {
+            "readable": true
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/input-check.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Know the data",
+      "constraints": [
+        {
+          "id": "check-has-its-lists",
+          "check": {
+            "path": "out/input-check.json",
+            "kind": "json_type_map",
+            "expected": {
+              "problems": "array",
+              "problem_count": "integer"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "A_vendors",
+      "label": "Number the vendors (script)",
+      "skill": "isekai/con-vendors",
+      "station_id": "con-vendors",
+      "purpose": "The vendors on file, one labelled line each (V01, V02, ...), so a room points at a vendor instead of copying a name.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "in/contractor-payments.json"
+      ],
+      "depends_on": [],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/vendors.md",
+          "kind": "regex_match",
+          "expected": {
+            "pattern": "(?m)\\AV0[01]: \\S",
+            "sample": "V01: A vendor.\n"
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/vendors.md"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Know the data"
+    },
+    {
+      "id": "A_vendors_store",
+      "label": "Store of the vendors (script)",
+      "skill": "isekai/con-vendors-store",
+      "station_id": "con-vendors-store",
+      "purpose": "The labelled vendor names as fingerprinted pieces.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/vendors.md"
+      ],
+      "depends_on": [
+        "A_vendors.out/vendors.md"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/vendors-store.json",
+          "kind": "json_type_map",
+          "expected": {
+            "source_sha256": "string",
+            "pieces": "array"
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/vendors-store.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Know the data"
+    },
+    {
+      "id": "A_fates",
+      "label": "Give every payment one fate (script)",
+      "skill": "isekai/con-fates",
+      "station_id": "con-fates",
+      "purpose": "Each payment: outside the tax year, a refund, paid by card or processor, goods, or it counts; and which vendor it belongs to.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "in/contractor-payments.json",
+        "out/input-check.json"
+      ],
+      "depends_on": [
+        "A_check_input.out/input-check.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/fates.json",
+          "kind": "json_one_of",
+          "expected": {
+            "key": "ran",
+            "allowed": [
+              "yes",
+              "no"
+            ]
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/fates.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Tally",
+      "constraints": [
+        {
+          "id": "fates-has-its-rows",
+          "check": {
+            "path": "out/fates.json",
+            "kind": "json_type_map",
+            "expected": {
+              "rows": "array"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "A_fates_gate",
+      "label": "Fates gate (script)",
+      "skill": "isekai/con-fates-gate",
+      "station_id": "con-fates-gate",
+      "purpose": "Every payment of the file has exactly one fate and the fates add up to the file, to the cent.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "in/contractor-payments.json",
+        "out/fates.json"
+      ],
+      "depends_on": [
+        "A_fates.out/fates.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/fates-check.json",
+          "kind": "json_subset",
+          "expected": {
+            "ok": true,
+            "wrong": []
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/fates-check.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Tally"
+    },
+    {
+      "id": "A_tally",
+      "label": "Total per vendor (script)",
+      "skill": "isekai/con-tally",
+      "station_id": "con-tally",
+      "purpose": "Per vendor and per unlisted payee: what counts, what was left out and why, the status against the threshold, and what stands in the way of a form.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "in/contractor-payments.json",
+        "out/fates.json"
+      ],
+      "depends_on": [
+        "A_fates.out/fates.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/tally.json",
+          "kind": "json_one_of",
+          "expected": {
+            "key": "ran",
+            "allowed": [
+              "yes",
+              "no"
+            ]
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/tally.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Tally",
+      "constraints": [
+        {
+          "id": "tally-has-its-lists",
+          "check": {
+            "path": "out/tally.json",
+            "kind": "json_type_map",
+            "expected": {
+              "owners": "array",
+              "limits": "object"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "A_export",
+      "label": "Export the counted payments (script)",
+      "skill": "isekai/con-export",
+      "station_id": "con-export",
+      "purpose": "The payments that count and the refunds taken off them as a CSV, one row each, for whoever prepares the forms.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/fates.json",
+        "out/tally.json"
+      ],
+      "depends_on": [
+        "A_fates.out/fates.json",
+        "A_tally.out/tally.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/contractor-payments.csv",
+          "kind": "csv_table",
+          "expected": {
+            "min_rows": 1
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/contractor-payments.csv"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Tally"
+    },
+    {
+      "id": "A_tie",
+      "label": "Tie out the totals (script)",
+      "skill": "isekai/con-tie",
+      "station_id": "con-tie",
+      "purpose": "The totals per vendor again, from the export alone and by other code; they must equal the tally to the cent.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/tally.json",
+        "out/contractor-payments.csv"
+      ],
+      "depends_on": [
+        "A_tally.out/tally.json",
+        "A_export.out/contractor-payments.csv"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/tie.json",
+          "kind": "json_subset",
+          "expected": {
+            "ok": true,
+            "mismatches": []
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/tie.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Tally"
+    },
+    {
+      "id": "U_payees",
+      "label": "Number the unlisted payees (script)",
+      "skill": "isekai/con-payees",
+      "station_id": "con-payees",
+      "purpose": "Each payee that is not in the vendor list, one labelled line (P01, P02, ...).",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/tally.json"
+      ],
+      "depends_on": [
+        "A_tally.out/tally.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/payees.md",
+          "kind": "regex_match",
+          "expected": {
+            "pattern": "(?m)\\AP0[01]: \\S",
+            "sample": "P01: A payee.\n"
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/payees.md"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Unlisted payees"
+    },
+    {
+      "id": "U_payees_store",
+      "label": "Store of the unlisted payees (script)",
+      "skill": "isekai/con-payees-store",
+      "station_id": "con-payees-store",
+      "purpose": "The labelled payee names as fingerprinted pieces.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/payees.md"
+      ],
+      "depends_on": [
+        "U_payees.out/payees.md"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/payees-store.json",
+          "kind": "json_type_map",
+          "expected": {
+            "source_sha256": "string",
+            "pieces": "array"
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/payees-store.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Unlisted payees"
+    },
+    {
+      "id": "U_slot_01",
+      "label": "Payee slot 1 (script)",
+      "skill": "isekai/con-payee-slot-01",
+      "station_id": "con-payee-slot-01",
+      "purpose": "Unlisted payee number 1, pasted by id; EMPTY-SLOT and the answer when there is no such payee or no vendor list.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/payees-store.json",
+        "out/vendors-store.json"
+      ],
+      "depends_on": [
+        "U_payees_store.out/payees-store.json",
+        "A_vendors_store.out/vendors-store.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/payee-slot-01.md",
+          "kind": "regex_match",
+          "expected": {
+            "pattern": "\\A(?:Payee: [^\\n]+\\n\\Z|EMPTY-SLOT\\n\\{\"same\": \"(?:no-such-payee|none)\"\\}\\n\\Z)",
+            "sample": "Payee: J Smith Design\n"
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/payee-slot-01.md"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Unlisted payees"
+    },
+    {
+      "id": "U_slot_02",
+      "label": "Payee slot 2 (script)",
+      "skill": "isekai/con-payee-slot-02",
+      "station_id": "con-payee-slot-02",
+      "purpose": "Unlisted payee number 2, pasted by id; EMPTY-SLOT and the answer when there is no such payee or no vendor list.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/payees-store.json",
+        "out/vendors-store.json"
+      ],
+      "depends_on": [
+        "U_payees_store.out/payees-store.json",
+        "A_vendors_store.out/vendors-store.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/payee-slot-02.md",
+          "kind": "regex_match",
+          "expected": {
+            "pattern": "\\A(?:Payee: [^\\n]+\\n\\Z|EMPTY-SLOT\\n\\{\"same\": \"(?:no-such-payee|none)\"\\}\\n\\Z)",
+            "sample": "Payee: J Smith Design\n"
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/payee-slot-02.md"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Unlisted payees"
+    },
+    {
+      "id": "U_slot_03",
+      "label": "Payee slot 3 (script)",
+      "skill": "isekai/con-payee-slot-03",
+      "station_id": "con-payee-slot-03",
+      "purpose": "Unlisted payee number 3, pasted by id; EMPTY-SLOT and the answer when there is no such payee or no vendor list.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/payees-store.json",
+        "out/vendors-store.json"
+      ],
+      "depends_on": [
+        "U_payees_store.out/payees-store.json",
+        "A_vendors_store.out/vendors-store.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/payee-slot-03.md",
+          "kind": "regex_match",
+          "expected": {
+            "pattern": "\\A(?:Payee: [^\\n]+\\n\\Z|EMPTY-SLOT\\n\\{\"same\": \"(?:no-such-payee|none)\"\\}\\n\\Z)",
+            "sample": "Payee: J Smith Design\n"
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/payee-slot-03.md"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Unlisted payees"
+    },
+    {
+      "id": "U_slot_04",
+      "label": "Payee slot 4 (script)",
+      "skill": "isekai/con-payee-slot-04",
+      "station_id": "con-payee-slot-04",
+      "purpose": "Unlisted payee number 4, pasted by id; EMPTY-SLOT and the answer when there is no such payee or no vendor list.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/payees-store.json",
+        "out/vendors-store.json"
+      ],
+      "depends_on": [
+        "U_payees_store.out/payees-store.json",
+        "A_vendors_store.out/vendors-store.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/payee-slot-04.md",
+          "kind": "regex_match",
+          "expected": {
+            "pattern": "\\A(?:Payee: [^\\n]+\\n\\Z|EMPTY-SLOT\\n\\{\"same\": \"(?:no-such-payee|none)\"\\}\\n\\Z)",
+            "sample": "Payee: J Smith Design\n"
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/payee-slot-04.md"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Unlisted payees"
+    },
+    {
+      "id": "U_slot_05",
+      "label": "Payee slot 5 (script)",
+      "skill": "isekai/con-payee-slot-05",
+      "station_id": "con-payee-slot-05",
+      "purpose": "Unlisted payee number 5, pasted by id; EMPTY-SLOT and the answer when there is no such payee or no vendor list.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/payees-store.json",
+        "out/vendors-store.json"
+      ],
+      "depends_on": [
+        "U_payees_store.out/payees-store.json",
+        "A_vendors_store.out/vendors-store.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/payee-slot-05.md",
+          "kind": "regex_match",
+          "expected": {
+            "pattern": "\\A(?:Payee: [^\\n]+\\n\\Z|EMPTY-SLOT\\n\\{\"same\": \"(?:no-such-payee|none)\"\\}\\n\\Z)",
+            "sample": "Payee: J Smith Design\n"
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/payee-slot-05.md"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Unlisted payees"
+    },
+    {
+      "id": "U_slot_06",
+      "label": "Payee slot 6 (script)",
+      "skill": "isekai/con-payee-slot-06",
+      "station_id": "con-payee-slot-06",
+      "purpose": "Unlisted payee number 6, pasted by id; EMPTY-SLOT and the answer when there is no such payee or no vendor list.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/payees-store.json",
+        "out/vendors-store.json"
+      ],
+      "depends_on": [
+        "U_payees_store.out/payees-store.json",
+        "A_vendors_store.out/vendors-store.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/payee-slot-06.md",
+          "kind": "regex_match",
+          "expected": {
+            "pattern": "\\A(?:Payee: [^\\n]+\\n\\Z|EMPTY-SLOT\\n\\{\"same\": \"(?:no-such-payee|none)\"\\}\\n\\Z)",
+            "sample": "Payee: J Smith Design\n"
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/payee-slot-06.md"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Unlisted payees"
+    },
+    {
+      "id": "U_slot_07",
+      "label": "Payee slot 7 (script)",
+      "skill": "isekai/con-payee-slot-07",
+      "station_id": "con-payee-slot-07",
+      "purpose": "Unlisted payee number 7, pasted by id; EMPTY-SLOT and the answer when there is no such payee or no vendor list.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/payees-store.json",
+        "out/vendors-store.json"
+      ],
+      "depends_on": [
+        "U_payees_store.out/payees-store.json",
+        "A_vendors_store.out/vendors-store.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/payee-slot-07.md",
+          "kind": "regex_match",
+          "expected": {
+            "pattern": "\\A(?:Payee: [^\\n]+\\n\\Z|EMPTY-SLOT\\n\\{\"same\": \"(?:no-such-payee|none)\"\\}\\n\\Z)",
+            "sample": "Payee: J Smith Design\n"
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/payee-slot-07.md"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Unlisted payees"
+    },
+    {
+      "id": "U_slot_08",
+      "label": "Payee slot 8 (script)",
+      "skill": "isekai/con-payee-slot-08",
+      "station_id": "con-payee-slot-08",
+      "purpose": "Unlisted payee number 8, pasted by id; EMPTY-SLOT and the answer when there is no such payee or no vendor list.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/payees-store.json",
+        "out/vendors-store.json"
+      ],
+      "depends_on": [
+        "U_payees_store.out/payees-store.json",
+        "A_vendors_store.out/vendors-store.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/payee-slot-08.md",
+          "kind": "regex_match",
+          "expected": {
+            "pattern": "\\A(?:Payee: [^\\n]+\\n\\Z|EMPTY-SLOT\\n\\{\"same\": \"(?:no-such-payee|none)\"\\}\\n\\Z)",
+            "sample": "Payee: J Smith Design\n"
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/payee-slot-08.md"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Unlisted payees"
+    },
+    {
+      "id": "U_slots_quoted",
+      "label": "Payee slots read back (script)",
+      "skill": "isekai/con-payee-slots-quoted",
+      "station_id": "con-payee-slots-quoted",
+      "purpose": "The payee each slot shows, as a quote; the lock holds each to the list of payees byte for byte.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/payee-slot-01.md",
+        "out/payee-slot-02.md",
+        "out/payee-slot-03.md",
+        "out/payee-slot-04.md",
+        "out/payee-slot-05.md",
+        "out/payee-slot-06.md",
+        "out/payee-slot-07.md",
+        "out/payee-slot-08.md",
+        "out/payees-store.json",
+        "out/payees.md"
+      ],
+      "depends_on": [
+        "U_slot_01.out/payee-slot-01.md",
+        "U_slot_02.out/payee-slot-02.md",
+        "U_slot_03.out/payee-slot-03.md",
+        "U_slot_04.out/payee-slot-04.md",
+        "U_slot_05.out/payee-slot-05.md",
+        "U_slot_06.out/payee-slot-06.md",
+        "U_slot_07.out/payee-slot-07.md",
+        "U_slot_08.out/payee-slot-08.md",
+        "U_payees_store.out/payees-store.json",
+        "U_payees.out/payees.md"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/payee-slots-quoted.json",
+          "kind": "json_pieces_match_store",
+          "expected": {
+            "store": "out/payees-store.json",
+            "source": "out/payees.md",
+            "key": "picks",
+            "min": 0,
+            "max": 8
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/payee-slots-quoted.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Unlisted payees"
+    },
+    {
+      "id": "U_same_01",
+      "label": "Is payee 1 a vendor on file?",
+      "skill": "isekai/contractor-1099",
+      "purpose": "Is payee 1 a vendor on file?",
+      "mission": "Read out/payee-slot-01.md. It holds the name a payment was made out to. out/vendors-store.json holds the vendors on file, one piece each, with an id such as V9 and a text that is the vendor's name; sha256 is a fingerprint for a checker and tells you nothing. Answer one question: is this payee one of those vendors under another spelling, a short form or a nickname? Pick the closest one if there is one; a script checks your pick and nothing is merged on your word. Write out/same-01.json as one JSON object: {\"same\": \"yes\", \"vendor\": [{\"id\": \"V9\"}]} with the id of that vendor, or {\"same\": \"none\"} when it is none of them. Do not copy any text.",
+      "instructions": "Read out/payee-slot-01.md. It holds the name a payment was made out to. out/vendors-store.json holds the vendors on file, one piece each, with an id such as V9 and a text that is the vendor's name; sha256 is a fingerprint for a checker and tells you nothing. Answer one question: is this payee one of those vendors under another spelling, a short form or a nickname? Pick the closest one if there is one; a script checks your pick and nothing is merged on your word. Write out/same-01.json as one JSON object: {\"same\": \"yes\", \"vendor\": [{\"id\": \"V9\"}]} with the id of that vendor, or {\"same\": \"none\"} when it is none of them. Do not copy any text.",
+      "inputs": [
+        "out/payee-slot-01.md",
+        "out/vendors-store.json"
+      ],
+      "depends_on": [
+        "U_slot_01.out/payee-slot-01.md",
+        "A_vendors_store.out/vendors-store.json"
+      ],
+      "model": "local-main",
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/same-01.json",
+          "kind": "json_one_of",
+          "expected": {
+            "key": "same",
+            "allowed": [
+              "yes",
+              "none",
+              "no-such-payee"
+            ]
+          }
+        }
+      ],
+      "source_skill": "contractor-tracking",
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "constraints": [
+        {
+          "id": "yes-points-at-a-vendor",
+          "when": {
+            "path": "out/same-01.json",
+            "key": "same",
+            "equals": "yes"
+          },
+          "check": {
+            "path": "out/same-01.json",
+            "kind": "json_pieces_match_store",
+            "expected": {
+              "store": "out/vendors-store.json",
+              "key": "vendor",
+              "max": 3,
+              "ids_only": true
+            }
+          }
+        }
+      ],
+      "gate_type": "",
+      "outputs": [
+        "out/same-01.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Unlisted payees"
+    },
+    {
+      "id": "U_same_02",
+      "label": "Is payee 2 a vendor on file?",
+      "skill": "isekai/contractor-1099",
+      "purpose": "Is payee 2 a vendor on file?",
+      "mission": "Read out/payee-slot-02.md. It holds the name a payment was made out to. out/vendors-store.json holds the vendors on file, one piece each, with an id such as V9 and a text that is the vendor's name; sha256 is a fingerprint for a checker and tells you nothing. Answer one question: is this payee one of those vendors under another spelling, a short form or a nickname? Pick the closest one if there is one; a script checks your pick and nothing is merged on your word. Write out/same-02.json as one JSON object: {\"same\": \"yes\", \"vendor\": [{\"id\": \"V9\"}]} with the id of that vendor, or {\"same\": \"none\"} when it is none of them. Do not copy any text.",
+      "instructions": "Read out/payee-slot-02.md. It holds the name a payment was made out to. out/vendors-store.json holds the vendors on file, one piece each, with an id such as V9 and a text that is the vendor's name; sha256 is a fingerprint for a checker and tells you nothing. Answer one question: is this payee one of those vendors under another spelling, a short form or a nickname? Pick the closest one if there is one; a script checks your pick and nothing is merged on your word. Write out/same-02.json as one JSON object: {\"same\": \"yes\", \"vendor\": [{\"id\": \"V9\"}]} with the id of that vendor, or {\"same\": \"none\"} when it is none of them. Do not copy any text.",
+      "inputs": [
+        "out/payee-slot-02.md",
+        "out/vendors-store.json"
+      ],
+      "depends_on": [
+        "U_slot_02.out/payee-slot-02.md",
+        "A_vendors_store.out/vendors-store.json"
+      ],
+      "model": "local-main",
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/same-02.json",
+          "kind": "json_one_of",
+          "expected": {
+            "key": "same",
+            "allowed": [
+              "yes",
+              "none",
+              "no-such-payee"
+            ]
+          }
+        }
+      ],
+      "source_skill": "contractor-tracking",
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "constraints": [
+        {
+          "id": "yes-points-at-a-vendor",
+          "when": {
+            "path": "out/same-02.json",
+            "key": "same",
+            "equals": "yes"
+          },
+          "check": {
+            "path": "out/same-02.json",
+            "kind": "json_pieces_match_store",
+            "expected": {
+              "store": "out/vendors-store.json",
+              "key": "vendor",
+              "max": 3,
+              "ids_only": true
+            }
+          }
+        }
+      ],
+      "gate_type": "",
+      "outputs": [
+        "out/same-02.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Unlisted payees"
+    },
+    {
+      "id": "U_same_03",
+      "label": "Is payee 3 a vendor on file?",
+      "skill": "isekai/contractor-1099",
+      "purpose": "Is payee 3 a vendor on file?",
+      "mission": "Read out/payee-slot-03.md. It holds the name a payment was made out to. out/vendors-store.json holds the vendors on file, one piece each, with an id such as V9 and a text that is the vendor's name; sha256 is a fingerprint for a checker and tells you nothing. Answer one question: is this payee one of those vendors under another spelling, a short form or a nickname? Pick the closest one if there is one; a script checks your pick and nothing is merged on your word. Write out/same-03.json as one JSON object: {\"same\": \"yes\", \"vendor\": [{\"id\": \"V9\"}]} with the id of that vendor, or {\"same\": \"none\"} when it is none of them. Do not copy any text.",
+      "instructions": "Read out/payee-slot-03.md. It holds the name a payment was made out to. out/vendors-store.json holds the vendors on file, one piece each, with an id such as V9 and a text that is the vendor's name; sha256 is a fingerprint for a checker and tells you nothing. Answer one question: is this payee one of those vendors under another spelling, a short form or a nickname? Pick the closest one if there is one; a script checks your pick and nothing is merged on your word. Write out/same-03.json as one JSON object: {\"same\": \"yes\", \"vendor\": [{\"id\": \"V9\"}]} with the id of that vendor, or {\"same\": \"none\"} when it is none of them. Do not copy any text.",
+      "inputs": [
+        "out/payee-slot-03.md",
+        "out/vendors-store.json"
+      ],
+      "depends_on": [
+        "U_slot_03.out/payee-slot-03.md",
+        "A_vendors_store.out/vendors-store.json"
+      ],
+      "model": "local-main",
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/same-03.json",
+          "kind": "json_one_of",
+          "expected": {
+            "key": "same",
+            "allowed": [
+              "yes",
+              "none",
+              "no-such-payee"
+            ]
+          }
+        }
+      ],
+      "source_skill": "contractor-tracking",
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "constraints": [
+        {
+          "id": "yes-points-at-a-vendor",
+          "when": {
+            "path": "out/same-03.json",
+            "key": "same",
+            "equals": "yes"
+          },
+          "check": {
+            "path": "out/same-03.json",
+            "kind": "json_pieces_match_store",
+            "expected": {
+              "store": "out/vendors-store.json",
+              "key": "vendor",
+              "max": 3,
+              "ids_only": true
+            }
+          }
+        }
+      ],
+      "gate_type": "",
+      "outputs": [
+        "out/same-03.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Unlisted payees"
+    },
+    {
+      "id": "U_same_04",
+      "label": "Is payee 4 a vendor on file?",
+      "skill": "isekai/contractor-1099",
+      "purpose": "Is payee 4 a vendor on file?",
+      "mission": "Read out/payee-slot-04.md. It holds the name a payment was made out to. out/vendors-store.json holds the vendors on file, one piece each, with an id such as V9 and a text that is the vendor's name; sha256 is a fingerprint for a checker and tells you nothing. Answer one question: is this payee one of those vendors under another spelling, a short form or a nickname? Pick the closest one if there is one; a script checks your pick and nothing is merged on your word. Write out/same-04.json as one JSON object: {\"same\": \"yes\", \"vendor\": [{\"id\": \"V9\"}]} with the id of that vendor, or {\"same\": \"none\"} when it is none of them. Do not copy any text.",
+      "instructions": "Read out/payee-slot-04.md. It holds the name a payment was made out to. out/vendors-store.json holds the vendors on file, one piece each, with an id such as V9 and a text that is the vendor's name; sha256 is a fingerprint for a checker and tells you nothing. Answer one question: is this payee one of those vendors under another spelling, a short form or a nickname? Pick the closest one if there is one; a script checks your pick and nothing is merged on your word. Write out/same-04.json as one JSON object: {\"same\": \"yes\", \"vendor\": [{\"id\": \"V9\"}]} with the id of that vendor, or {\"same\": \"none\"} when it is none of them. Do not copy any text.",
+      "inputs": [
+        "out/payee-slot-04.md",
+        "out/vendors-store.json"
+      ],
+      "depends_on": [
+        "U_slot_04.out/payee-slot-04.md",
+        "A_vendors_store.out/vendors-store.json"
+      ],
+      "model": "local-main",
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/same-04.json",
+          "kind": "json_one_of",
+          "expected": {
+            "key": "same",
+            "allowed": [
+              "yes",
+              "none",
+              "no-such-payee"
+            ]
+          }
+        }
+      ],
+      "source_skill": "contractor-tracking",
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "constraints": [
+        {
+          "id": "yes-points-at-a-vendor",
+          "when": {
+            "path": "out/same-04.json",
+            "key": "same",
+            "equals": "yes"
+          },
+          "check": {
+            "path": "out/same-04.json",
+            "kind": "json_pieces_match_store",
+            "expected": {
+              "store": "out/vendors-store.json",
+              "key": "vendor",
+              "max": 3,
+              "ids_only": true
+            }
+          }
+        }
+      ],
+      "gate_type": "",
+      "outputs": [
+        "out/same-04.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Unlisted payees"
+    },
+    {
+      "id": "U_same_05",
+      "label": "Is payee 5 a vendor on file?",
+      "skill": "isekai/contractor-1099",
+      "purpose": "Is payee 5 a vendor on file?",
+      "mission": "Read out/payee-slot-05.md. It holds the name a payment was made out to. out/vendors-store.json holds the vendors on file, one piece each, with an id such as V9 and a text that is the vendor's name; sha256 is a fingerprint for a checker and tells you nothing. Answer one question: is this payee one of those vendors under another spelling, a short form or a nickname? Pick the closest one if there is one; a script checks your pick and nothing is merged on your word. Write out/same-05.json as one JSON object: {\"same\": \"yes\", \"vendor\": [{\"id\": \"V9\"}]} with the id of that vendor, or {\"same\": \"none\"} when it is none of them. Do not copy any text.",
+      "instructions": "Read out/payee-slot-05.md. It holds the name a payment was made out to. out/vendors-store.json holds the vendors on file, one piece each, with an id such as V9 and a text that is the vendor's name; sha256 is a fingerprint for a checker and tells you nothing. Answer one question: is this payee one of those vendors under another spelling, a short form or a nickname? Pick the closest one if there is one; a script checks your pick and nothing is merged on your word. Write out/same-05.json as one JSON object: {\"same\": \"yes\", \"vendor\": [{\"id\": \"V9\"}]} with the id of that vendor, or {\"same\": \"none\"} when it is none of them. Do not copy any text.",
+      "inputs": [
+        "out/payee-slot-05.md",
+        "out/vendors-store.json"
+      ],
+      "depends_on": [
+        "U_slot_05.out/payee-slot-05.md",
+        "A_vendors_store.out/vendors-store.json"
+      ],
+      "model": "local-main",
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/same-05.json",
+          "kind": "json_one_of",
+          "expected": {
+            "key": "same",
+            "allowed": [
+              "yes",
+              "none",
+              "no-such-payee"
+            ]
+          }
+        }
+      ],
+      "source_skill": "contractor-tracking",
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "constraints": [
+        {
+          "id": "yes-points-at-a-vendor",
+          "when": {
+            "path": "out/same-05.json",
+            "key": "same",
+            "equals": "yes"
+          },
+          "check": {
+            "path": "out/same-05.json",
+            "kind": "json_pieces_match_store",
+            "expected": {
+              "store": "out/vendors-store.json",
+              "key": "vendor",
+              "max": 3,
+              "ids_only": true
+            }
+          }
+        }
+      ],
+      "gate_type": "",
+      "outputs": [
+        "out/same-05.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Unlisted payees"
+    },
+    {
+      "id": "U_same_06",
+      "label": "Is payee 6 a vendor on file?",
+      "skill": "isekai/contractor-1099",
+      "purpose": "Is payee 6 a vendor on file?",
+      "mission": "Read out/payee-slot-06.md. It holds the name a payment was made out to. out/vendors-store.json holds the vendors on file, one piece each, with an id such as V9 and a text that is the vendor's name; sha256 is a fingerprint for a checker and tells you nothing. Answer one question: is this payee one of those vendors under another spelling, a short form or a nickname? Pick the closest one if there is one; a script checks your pick and nothing is merged on your word. Write out/same-06.json as one JSON object: {\"same\": \"yes\", \"vendor\": [{\"id\": \"V9\"}]} with the id of that vendor, or {\"same\": \"none\"} when it is none of them. Do not copy any text.",
+      "instructions": "Read out/payee-slot-06.md. It holds the name a payment was made out to. out/vendors-store.json holds the vendors on file, one piece each, with an id such as V9 and a text that is the vendor's name; sha256 is a fingerprint for a checker and tells you nothing. Answer one question: is this payee one of those vendors under another spelling, a short form or a nickname? Pick the closest one if there is one; a script checks your pick and nothing is merged on your word. Write out/same-06.json as one JSON object: {\"same\": \"yes\", \"vendor\": [{\"id\": \"V9\"}]} with the id of that vendor, or {\"same\": \"none\"} when it is none of them. Do not copy any text.",
+      "inputs": [
+        "out/payee-slot-06.md",
+        "out/vendors-store.json"
+      ],
+      "depends_on": [
+        "U_slot_06.out/payee-slot-06.md",
+        "A_vendors_store.out/vendors-store.json"
+      ],
+      "model": "local-main",
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/same-06.json",
+          "kind": "json_one_of",
+          "expected": {
+            "key": "same",
+            "allowed": [
+              "yes",
+              "none",
+              "no-such-payee"
+            ]
+          }
+        }
+      ],
+      "source_skill": "contractor-tracking",
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "constraints": [
+        {
+          "id": "yes-points-at-a-vendor",
+          "when": {
+            "path": "out/same-06.json",
+            "key": "same",
+            "equals": "yes"
+          },
+          "check": {
+            "path": "out/same-06.json",
+            "kind": "json_pieces_match_store",
+            "expected": {
+              "store": "out/vendors-store.json",
+              "key": "vendor",
+              "max": 3,
+              "ids_only": true
+            }
+          }
+        }
+      ],
+      "gate_type": "",
+      "outputs": [
+        "out/same-06.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Unlisted payees"
+    },
+    {
+      "id": "U_same_07",
+      "label": "Is payee 7 a vendor on file?",
+      "skill": "isekai/contractor-1099",
+      "purpose": "Is payee 7 a vendor on file?",
+      "mission": "Read out/payee-slot-07.md. It holds the name a payment was made out to. out/vendors-store.json holds the vendors on file, one piece each, with an id such as V9 and a text that is the vendor's name; sha256 is a fingerprint for a checker and tells you nothing. Answer one question: is this payee one of those vendors under another spelling, a short form or a nickname? Pick the closest one if there is one; a script checks your pick and nothing is merged on your word. Write out/same-07.json as one JSON object: {\"same\": \"yes\", \"vendor\": [{\"id\": \"V9\"}]} with the id of that vendor, or {\"same\": \"none\"} when it is none of them. Do not copy any text.",
+      "instructions": "Read out/payee-slot-07.md. It holds the name a payment was made out to. out/vendors-store.json holds the vendors on file, one piece each, with an id such as V9 and a text that is the vendor's name; sha256 is a fingerprint for a checker and tells you nothing. Answer one question: is this payee one of those vendors under another spelling, a short form or a nickname? Pick the closest one if there is one; a script checks your pick and nothing is merged on your word. Write out/same-07.json as one JSON object: {\"same\": \"yes\", \"vendor\": [{\"id\": \"V9\"}]} with the id of that vendor, or {\"same\": \"none\"} when it is none of them. Do not copy any text.",
+      "inputs": [
+        "out/payee-slot-07.md",
+        "out/vendors-store.json"
+      ],
+      "depends_on": [
+        "U_slot_07.out/payee-slot-07.md",
+        "A_vendors_store.out/vendors-store.json"
+      ],
+      "model": "local-main",
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/same-07.json",
+          "kind": "json_one_of",
+          "expected": {
+            "key": "same",
+            "allowed": [
+              "yes",
+              "none",
+              "no-such-payee"
+            ]
+          }
+        }
+      ],
+      "source_skill": "contractor-tracking",
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "constraints": [
+        {
+          "id": "yes-points-at-a-vendor",
+          "when": {
+            "path": "out/same-07.json",
+            "key": "same",
+            "equals": "yes"
+          },
+          "check": {
+            "path": "out/same-07.json",
+            "kind": "json_pieces_match_store",
+            "expected": {
+              "store": "out/vendors-store.json",
+              "key": "vendor",
+              "max": 3,
+              "ids_only": true
+            }
+          }
+        }
+      ],
+      "gate_type": "",
+      "outputs": [
+        "out/same-07.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Unlisted payees"
+    },
+    {
+      "id": "U_same_08",
+      "label": "Is payee 8 a vendor on file?",
+      "skill": "isekai/contractor-1099",
+      "purpose": "Is payee 8 a vendor on file?",
+      "mission": "Read out/payee-slot-08.md. It holds the name a payment was made out to. out/vendors-store.json holds the vendors on file, one piece each, with an id such as V9 and a text that is the vendor's name; sha256 is a fingerprint for a checker and tells you nothing. Answer one question: is this payee one of those vendors under another spelling, a short form or a nickname? Pick the closest one if there is one; a script checks your pick and nothing is merged on your word. Write out/same-08.json as one JSON object: {\"same\": \"yes\", \"vendor\": [{\"id\": \"V9\"}]} with the id of that vendor, or {\"same\": \"none\"} when it is none of them. Do not copy any text.",
+      "instructions": "Read out/payee-slot-08.md. It holds the name a payment was made out to. out/vendors-store.json holds the vendors on file, one piece each, with an id such as V9 and a text that is the vendor's name; sha256 is a fingerprint for a checker and tells you nothing. Answer one question: is this payee one of those vendors under another spelling, a short form or a nickname? Pick the closest one if there is one; a script checks your pick and nothing is merged on your word. Write out/same-08.json as one JSON object: {\"same\": \"yes\", \"vendor\": [{\"id\": \"V9\"}]} with the id of that vendor, or {\"same\": \"none\"} when it is none of them. Do not copy any text.",
+      "inputs": [
+        "out/payee-slot-08.md",
+        "out/vendors-store.json"
+      ],
+      "depends_on": [
+        "U_slot_08.out/payee-slot-08.md",
+        "A_vendors_store.out/vendors-store.json"
+      ],
+      "model": "local-main",
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/same-08.json",
+          "kind": "json_one_of",
+          "expected": {
+            "key": "same",
+            "allowed": [
+              "yes",
+              "none",
+              "no-such-payee"
+            ]
+          }
+        }
+      ],
+      "source_skill": "contractor-tracking",
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "constraints": [
+        {
+          "id": "yes-points-at-a-vendor",
+          "when": {
+            "path": "out/same-08.json",
+            "key": "same",
+            "equals": "yes"
+          },
+          "check": {
+            "path": "out/same-08.json",
+            "kind": "json_pieces_match_store",
+            "expected": {
+              "store": "out/vendors-store.json",
+              "key": "vendor",
+              "max": 3,
+              "ids_only": true
+            }
+          }
+        }
+      ],
+      "gate_type": "",
+      "outputs": [
+        "out/same-08.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Unlisted payees"
+    },
+    {
+      "id": "U_suggestions",
+      "label": "Collect the suggestions (script)",
+      "skill": "isekai/con-suggestions",
+      "station_id": "con-suggestions",
+      "purpose": "What each room said about one unlisted payee. A pick is only a mark: do the names share a word, and what would the total be if the two were one. Nothing is merged.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/tally.json",
+        "out/payees-store.json",
+        "out/vendors-store.json",
+        "out/same-01.json",
+        "out/same-02.json",
+        "out/same-03.json",
+        "out/same-04.json",
+        "out/same-05.json",
+        "out/same-06.json",
+        "out/same-07.json",
+        "out/same-08.json"
+      ],
+      "depends_on": [
+        "A_tally.out/tally.json",
+        "U_payees_store.out/payees-store.json",
+        "A_vendors_store.out/vendors-store.json",
+        "U_same_01.out/same-01.json",
+        "U_same_02.out/same-02.json",
+        "U_same_03.out/same-03.json",
+        "U_same_04.out/same-04.json",
+        "U_same_05.out/same-05.json",
+        "U_same_06.out/same-06.json",
+        "U_same_07.out/same-07.json",
+        "U_same_08.out/same-08.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/suggestions.json",
+          "kind": "json_type_map",
+          "expected": {
+            "rows": "array",
+            "not_asked": "array",
+            "asked": "integer",
+            "would_change_status": "integer"
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/suggestions.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Unlisted payees"
+    },
+    {
+      "id": "B_fig_totals",
+      "label": "Figure lines: totals (script)",
+      "skill": "isekai/con-fig-totals",
+      "station_id": "con-fig-totals",
+      "purpose": "One labelled line per figure of this kind, formatted by rule (dollars and cents).",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/tally.json",
+        "out/fates-check.json"
+      ],
+      "depends_on": [
+        "A_tally.out/tally.json",
+        "A_fates_gate.out/fates-check.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/fig-totals.md",
+          "kind": "regex_match",
+          "expected": {
+            "pattern": "(?m)\\ATT01: \\S",
+            "sample": "TT01: A figure line.\n"
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/fig-totals.md"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Figures"
+    },
+    {
+      "id": "B_fig_vendors",
+      "label": "Figure lines: vendors (script)",
+      "skill": "isekai/con-fig-vendors",
+      "station_id": "con-fig-vendors",
+      "purpose": "One labelled line per figure of this kind, formatted by rule (dollars and cents).",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/tally.json"
+      ],
+      "depends_on": [
+        "A_tally.out/tally.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/fig-vendors.md",
+          "kind": "regex_match",
+          "expected": {
+            "pattern": "(?m)\\AVN01: \\S",
+            "sample": "VN01: A figure line.\n"
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/fig-vendors.md"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Figures"
+    },
+    {
+      "id": "B_fig_excluded",
+      "label": "Figure lines: excluded (script)",
+      "skill": "isekai/con-fig-excluded",
+      "station_id": "con-fig-excluded",
+      "purpose": "One labelled line per figure of this kind, formatted by rule (dollars and cents).",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/tally.json"
+      ],
+      "depends_on": [
+        "A_tally.out/tally.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/fig-excluded.md",
+          "kind": "regex_match",
+          "expected": {
+            "pattern": "(?m)\\AXC01: \\S",
+            "sample": "XC01: A figure line.\n"
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/fig-excluded.md"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Figures"
+    },
+    {
+      "id": "B_fig_marks",
+      "label": "Figure lines: marks (script)",
+      "skill": "isekai/con-fig-marks",
+      "station_id": "con-fig-marks",
+      "purpose": "One labelled line per figure of this kind, formatted by rule (dollars and cents).",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/suggestions.json"
+      ],
+      "depends_on": [
+        "U_suggestions.out/suggestions.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/fig-marks.md",
+          "kind": "regex_match",
+          "expected": {
+            "pattern": "(?m)\\AMK01: \\S",
+            "sample": "MK01: A figure line.\n"
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/fig-marks.md"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Figures"
+    },
+    {
+      "id": "B_fig_known",
+      "label": "Figure lines: known (script)",
+      "skill": "isekai/con-fig-known",
+      "station_id": "con-fig-known",
+      "purpose": "One labelled line per figure of this kind, formatted by rule (dollars and cents).",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/input-check.json",
+        "out/tally.json"
+      ],
+      "depends_on": [
+        "A_check_input.out/input-check.json",
+        "A_tally.out/tally.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/fig-known.md",
+          "kind": "regex_match",
+          "expected": {
+            "pattern": "(?m)\\AK[PDM]01: \\S",
+            "sample": "KD01: A figure line.\n"
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/fig-known.md"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Figures"
+    },
+    {
+      "id": "B_figures",
+      "label": "The figures sheet (script)",
+      "skill": "isekai/con-figures-sheet",
+      "station_id": "con-figures-sheet",
+      "purpose": "The five files of figure lines, one after the other: the one source every quote is held to.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/fig-totals.md",
+        "out/fig-vendors.md",
+        "out/fig-excluded.md",
+        "out/fig-marks.md",
+        "out/fig-known.md"
+      ],
+      "depends_on": [
+        "B_fig_totals.out/fig-totals.md",
+        "B_fig_vendors.out/fig-vendors.md",
+        "B_fig_excluded.out/fig-excluded.md",
+        "B_fig_marks.out/fig-marks.md",
+        "B_fig_known.out/fig-known.md"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/figures.md",
+          "kind": "regex_match",
+          "expected": {
+            "pattern": "(?m)^TT01: \\S",
+            "sample": "TT01: A figure line.\n"
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/figures.md"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Figures"
+    },
+    {
+      "id": "B_figures_store",
+      "label": "Store of the figures (script)",
+      "skill": "isekai/con-figures-store",
+      "station_id": "con-figures-store",
+      "purpose": "Every line of the sheet as a fingerprinted piece cut out of it.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/figures.md"
+      ],
+      "depends_on": [
+        "B_figures.out/figures.md"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/figures-store.json",
+          "kind": "json_type_map",
+          "expected": {
+            "source_sha256": "string",
+            "pieces": "array"
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/figures-store.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Figures"
+    },
+    {
+      "id": "B_figures_quoted",
+      "label": "Figures read back (script)",
+      "skill": "isekai/con-figures-quoted",
+      "station_id": "con-figures-quoted",
+      "purpose": "Every line of the sheet as a quote; the lock holds each to the sheet byte for byte.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/figures.md",
+        "out/figures-store.json"
+      ],
+      "depends_on": [
+        "B_figures.out/figures.md",
+        "B_figures_store.out/figures-store.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/figures-quoted.json",
+          "kind": "json_pieces_match_store",
+          "expected": {
+            "store": "out/figures-store.json",
+            "source": "out/figures.md",
+            "key": "picks",
+            "min": 1,
+            "max": 1000
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/figures-quoted.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Figures"
+    },
+    {
+      "id": "B_figures_gate",
+      "label": "Figures quest gate (script)",
+      "skill": "isekai/con-figures-gate",
+      "station_id": "con-figures-gate",
+      "purpose": "No figure without a source: every number written on the sheet is a number of the starter file, the tally, the fates or the suggestions; and the sheet has one line per thing those hold.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "in/contractor-payments.json",
+        "out/input-check.json",
+        "out/tally.json",
+        "out/fates-check.json",
+        "out/suggestions.json",
+        "out/figures.md"
+      ],
+      "depends_on": [
+        "A_check_input.out/input-check.json",
+        "A_tally.out/tally.json",
+        "A_fates_gate.out/fates-check.json",
+        "U_suggestions.out/suggestions.json",
+        "B_figures.out/figures.md"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/figures-check.json",
+          "kind": "json_subset",
+          "expected": {
+            "ok": true,
+            "unsourced": []
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/figures-check.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Figures"
+    },
+    {
+      "id": "D_report_main",
+      "label": "Report: summary, vendors, what was left out (script)",
+      "skill": "isekai/con-report-main",
+      "station_id": "con-report-main",
+      "purpose": "Pastes the lines of the sheet that belong here, whole, by id. Types no figure.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/figures-store.json"
+      ],
+      "depends_on": [
+        "B_figures_store.out/figures-store.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/report-main.md",
+          "kind": "contains_all",
+          "expected": [
+            "## Summary",
+            "## By vendor",
+            "## Left out of the totals"
+          ]
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/report-main.md"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Report"
+    },
+    {
+      "id": "D_report_known",
+      "label": "Report: known failures and doubts (script)",
+      "skill": "isekai/con-report-known",
+      "station_id": "con-report-known",
+      "purpose": "Pastes the marks, problems, doubts and rules, whole, by id.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/figures-store.json"
+      ],
+      "depends_on": [
+        "B_figures_store.out/figures-store.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/report-known.md",
+          "kind": "contains_all",
+          "expected": [
+            "## Known failures and doubts"
+          ]
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/report-known.md"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Report"
+    },
+    {
+      "id": "D_report",
+      "label": "Join the report (script)",
+      "skill": "isekai/con-report-join",
+      "station_id": "con-report-join",
+      "purpose": "The two parts in one file.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/report-main.md",
+        "out/report-known.md"
+      ],
+      "depends_on": [
+        "D_report_main.out/report-main.md",
+        "D_report_known.out/report-known.md"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/report.md",
+          "kind": "contains_all",
+          "expected": [
+            "# Contractor payments",
+            "## Summary",
+            "## Known failures and doubts"
+          ]
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/report.md"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Report"
+    },
+    {
+      "id": "D_report_quoted",
+      "label": "Report read back (script)",
+      "skill": "isekai/con-report-quoted",
+      "station_id": "con-report-quoted",
+      "purpose": "Every pasted line of the report as a quote; the lock holds each to the sheet byte for byte.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/report.md",
+        "out/figures-store.json",
+        "out/figures.md"
+      ],
+      "depends_on": [
+        "D_report.out/report.md",
+        "B_figures_store.out/figures-store.json",
+        "B_figures.out/figures.md"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/report-quoted.json",
+          "kind": "json_pieces_match_store",
+          "expected": {
+            "store": "out/figures-store.json",
+            "source": "out/figures.md",
+            "key": "figures",
+            "min": 1,
+            "max": 1000
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/report-quoted.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Report"
+    },
+    {
+      "id": "D_report_gate",
+      "label": "Report quest gate (script)",
+      "skill": "isekai/con-report-gate",
+      "station_id": "con-report-gate",
+      "purpose": "No digit stands outside a pasted line; every line of the sheet is in the report; every mark and doubt is listed at the end.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/report.md",
+        "out/figures-store.json"
+      ],
+      "depends_on": [
+        "D_report.out/report.md",
+        "B_figures_store.out/figures-store.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/report-check.json",
+          "kind": "json_subset",
+          "expected": {
+            "ok": true,
+            "wrong": []
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/report-check.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Report"
+    },
+    {
+      "id": "E_quotes_gate",
+      "label": "Quotes gate (script)",
+      "skill": "isekai/con-quotes-gate",
+      "station_id": "con-quotes-gate",
+      "purpose": "Counts the quotes that were read back and held to the stores by their locks.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/figures-quoted.json",
+        "out/payee-slots-quoted.json",
+        "out/report-quoted.json"
+      ],
+      "depends_on": [
+        "B_figures_quoted.out/figures-quoted.json",
+        "U_slots_quoted.out/payee-slots-quoted.json",
+        "D_report_quoted.out/report-quoted.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/quotes-check.json",
+          "kind": "json_subset",
+          "expected": {
+            "ok": true
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/quotes-check.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Level gate"
+    },
+    {
+      "id": "E_receipt",
+      "label": "Receipt (script)",
+      "skill": "isekai/con-receipt",
+      "station_id": "con-receipt",
+      "purpose": "Ready is computed from the gates; whether forms can be prepared is computed from what is still missing; nothing is filed.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/report.md",
+        "out/input-check.json",
+        "out/fates-check.json",
+        "out/tally.json",
+        "out/tie.json",
+        "out/suggestions.json",
+        "out/figures-check.json",
+        "out/report-check.json",
+        "out/quotes-check.json"
+      ],
+      "depends_on": [
+        "D_report.out/report.md",
+        "A_check_input.out/input-check.json",
+        "A_fates_gate.out/fates-check.json",
+        "A_tally.out/tally.json",
+        "A_tie.out/tie.json",
+        "U_suggestions.out/suggestions.json",
+        "B_figures_gate.out/figures-check.json",
+        "D_report_gate.out/report-check.json",
+        "E_quotes_gate.out/quotes-check.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/receipt.json",
+          "kind": "json_subset",
+          "expected": {
+            "ready": true,
+            "auto_file": false
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/receipt.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Level gate",
+      "constraints": [
+        {
+          "id": "receipt-says-whether-forms-can-be-prepared",
+          "check": {
+            "path": "out/receipt.json",
+            "kind": "json_one_of",
+            "expected": {
+              "key": "forms_can_be_prepared",
+              "allowed": [
+                "yes",
+                "no"
+              ]
+            }
+          }
+        },
+        {
+          "id": "receipt-counts-its-known-failures",
+          "check": {
+            "path": "out/receipt.json",
+            "kind": "json_type_map",
+            "expected": {
+              "summary": "string",
+              "known_failure_count": "integer",
+              "known_failures": "object",
+              "blocked_by": "array"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,1 @@
+Study tallybird from these notes and write a clean-room spec for rebuilding its count and top commands in Python.

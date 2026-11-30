@@ -1,0 +1,180 @@
+<!doctype html><html lang="en" class="game-shell"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dungeon OS</title><link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/hud.css"><link rel="stylesheet" href="/levels.css"><link rel="stylesheet" href="/readiness.css"><link rel="stylesheet" href="/room_tester.css"><link rel="stylesheet" href="/output_finder.css"><link rel="stylesheet" href="/room_workshop.css"><script src="/ui.js" defer></script></head><body class="game-mode"><main>
+<header><div><h1>Hermes · Dungeon OS</h1><p>Fox at the front, bounded rooms behind.</p></div><span>Local coordinator</span></header>
+<nav aria-label="Views"><button data-view="run" aria-pressed="true">Run dungeons</button><button data-view="designer" aria-pressed="false">Dungeon designer</button><button data-view="phases" aria-pressed="false">Phase library (v3)</button><button data-view="board" aria-pressed="false">Dungeon Builder</button><button data-view="topologies" aria-pressed="false">Topologies &amp; Routes</button><button data-view="triage" aria-pressed="false">Modules</button></nav>
+<p id="status" role="status">Connecting to the coordinator…</p>
+<section id="run-view"><div class="workspace"><section><h2>Fox</h2><div id="conversation" aria-live="polite"><p class="muted">Use status, library &lt;topic&gt;, phases &lt;topic&gt;, impact &lt;id&gt;, design &lt;goal&gt;, queue /full/path/ROOM_01.md, or pause/resume with a job ID. Other messages stay local conversation.</p></div><form id="chat-form"><label for="message">Message Fox</label><textarea id="message" maxlength="4096" placeholder="status · run proof · phases research · queue /full/path/ROOM_01.md" required></textarea><button type="submit">Talk locally</button></form><p class="muted">Local inference only. Modules use scoped room adapters.</p></section>
+<section><h2>Start a gated dungeon</h2><label for="first-model">Worker engine</label><select id="first-model"></select><label for="second-model">Reviewer engine</label><select id="second-model"></select><button id="demo">Run two-model proof</button><p class="muted">A synthetic arithmetic job proves model routing, separate rooms and independent offline gates. It is not a capability benchmark.</p><details><summary>Run your own mission cards</summary><form id="submit-form"><label for="job-name">Dungeon name</label><input id="job-name" value="My dungeon" maxlength="120"><label for="cards">Full mission-card paths, one per line</label><textarea id="cards" placeholder="/path/to/your/runtime/cards/ROOM_01.md"></textarea><label for="routes">Room → engine assignments (JSON)</label><textarea id="routes">{"room_01":"local-worker","room_02":"local-reviewer"}</textarea><label for="souls">Room → new-plan soul assignments (JSON)</label><textarea id="souls">{"room_01":"room-worker","room_02":"room-reviewer"}</textarea><button type="submit">Queue dungeon</button></form><p class="muted">Cards must declare inputs, outputs, dependencies and independent guard scripts. Guards run in offline containers; no host execution fallback.</p></details></section></div>
+<section id="route-prompt-section" class="phase-card"><h2>Route Any Prompt &rarr; Dungeon or Pathfinder</h2><p class="muted">Every question or task enters a gated dungeon first; elect Pathfinder Scout mode for novel approaches, APFS checkpoint rollbacks, and Librarian/Researcher lookups.</p><form id="route-form"><label for="route-prompt">Prompt or bounded objective</label><textarea id="route-prompt" maxlength="4096" required placeholder="Review unified git diff with scope guard, or explore a job no saved module covers…"></textarea><label for="route-mode">Routing mode</label><select id="route-mode"><option value="auto">Auto (match known dungeon or elect Pathfinder)</option><option value="static_dungeon">Static Dungeon DAG</option><option value="pathfinder">Elect Pathfinder Scout Mode</option></select><label class="inline-check"><input id="route-use-s1" type="checkbox"> Use System 1 local reranker</label><div class="draft-actions"><button type="submit">Route Prompt</button><button id="route-directions-btn" type="button">Goal Directions (Google Maps)</button></div></form><p id="route-status" role="status"></p><div id="route-directions-cards" class="phase-grid"></div><div id="route-card" hidden><div class="draft-actions"><button id="route-open-board" type="button">Open Matched Board</button><button id="route-elect-pf" type="button">Elect Pathfinder Mode</button></div><pre id="route-json"></pre></div></section>
+<section><div class="section-head"><h2>Persistent queue</h2><button id="refresh">Refresh</button></div><div class="table-scroll"><table><thead><tr><th>Dungeon</th><th>Status</th><th>Rooms verified</th><th>Controls</th></tr></thead><tbody id="jobs"></tbody></table></div><p id="queue-empty" class="muted" hidden>No dungeons queued yet.</p></section><section><h2>Run evidence</h2><p id="selected-job" class="muted">Select a dungeon to inspect model calls and gate receipts.</p><pre id="evidence"></pre></section></section>
+<section id="designer-view" hidden>
+<h2>Design a new dungeon</h2><p>Describe a bounded task. The Librarian finds relevant sources; the local designer proposes rooms. Nothing runs until you review the draft and supply independent acceptance checks.</p>
+<form id="library-form"><label for="library-query">Find a skill or plugin in the library</label><div class="search-line"><input id="library-query" placeholder="Writing style, research, PDF…" maxlength="512"><button type="submit">Ask Librarian</button></div></form>
+<div id="library-results" aria-live="polite"></div>
+<form id="design-form"><label for="design-goal">What should the dungeon accomplish?</label><textarea id="design-goal" maxlength="1400" required placeholder="Convert the supplied status word to uppercase and write only the result to out/result.txt."></textarea><label for="design-input">Starter text</label><textarea id="design-input" maxlength="1800" placeholder="The exact source material for this bounded task"></textarea><label for="design-expected">Independent expected text (optional)</label><input id="design-expected" placeholder="Your expected result, never supplied by the designer"><p class="muted">For a single-output draft, this adds your exact-text check. For other tasks, edit each room’s checks below. The model cannot approve its own answers.</p><button type="submit">Draft locally</button></form>
+<p id="design-status" role="status"></p><section id="draft-review" hidden><h2>Review the scoped draft</h2><p class="muted">Edit missions, dependencies, output paths, station modes, starter_files and library/phase IDs. Each output needs a check with path, kind and expected value.</p><label for="draft-json">Room draft and acceptance checks</label><textarea id="draft-json" spellcheck="false"></textarea><div class="draft-actions"><button id="draft-save">Save reviewed draft</button><button id="draft-admit" disabled>Run draft as test</button></div><p class="muted">Test mode checks gates before executing the draft. A cleared draft is not automatically a version-specific room qualification report.</p><pre id="draft-proof"></pre></section></section>
+<section id="phases-view" hidden>
+<h2>Dungeon Maker v3 · Grounded Phase Library &amp; Stations</h2>
+<p class="muted">Every discovered catalog is verified via <code>dsh.phase_library.validate_catalog()</code>. Grounded occurrences stay <code>GROUNDED_UNREVIEWED</code> with <code>semantic_qualification: false</code> and grant zero tools or plugins.</p>
+<div class="phase-actions"><button id="phases-reload" type="button">Reload catalogs &amp; stations</button><span id="phase-demos"></span></div>
+<div id="phase-catalogs" class="phase-grid"></div>
+<h3>Registered deterministic stations</h3>
+<div id="phase-stations" class="phase-grid"></div>
+<form id="phase-search-form"><label for="phase-query">Search grounded phase occurrences</label><div class="search-line"><input id="phase-query" placeholder="research, classify, verify-workflow…" maxlength="512"><button type="submit">Search phases</button></div></form>
+<div id="phase-results" aria-live="polite"></div>
+<form id="phase-compose-form"><h3>Compose mixed Station + Model draft</h3><label for="phase-compose-goal">Goal</label><input id="phase-compose-goal" maxlength="1400" placeholder="Filter JSON records then summarize"><label for="phase-compose-station">Optional room 1 deterministic station</label><select id="phase-compose-station"><option value="">Model-only room</option></select><label for="phase-compose-input">Starter input (<code>in/task.json</code> or <code>in/task.txt</code>)</label><textarea id="phase-compose-input" placeholder='{"records":[{"id":"a","keep":true},{"id":"b","keep":false}],"filter":{"keep":true}}'></textarea><button type="submit">Compose draft in Dungeon designer</button></form>
+<h3>Conservative dependency impact (<code>DEPENDENCY_REACHABILITY_ONLY</code>)</h3>
+<pre id="phase-impact" class="muted">Click "Check impact" on any occurrence or source to trace affected drafts and jobs.</pre>
+</section>
+<section id="board-view" hidden>
+<h2>Dungeon Builder</h2>
+<p class="muted">Click a room to open its editor. Use OUT then IN to connect rooms, or click a connection to inspect it. In the editor, choose a next step for pass, fail, or missing evidence.</p>
+<div class="phase-actions"><select id="board-saved-select" aria-label="Saved boards"></select><button id="board-open-saved" type="button">Open Saved Board</button></div>
+<details id="skill-conversion"><summary>Skill Conversion — convert a source skill into a module</summary>
+<div id="board-loaders" class="phase-actions">
+<input id="board-skill-search" placeholder="Filter skills (review-agent, security-diff-scan)…">
+<select id="board-skill-select" aria-label="Converted catalog skills"></select>
+<label class="inline-check"><input id="board-attach-gates" type="checkbox"> + R6/R7 gates</label>
+<button id="board-open-skill" type="button">Convert Skill to Module</button>
+</div><h3>Convert Inline Skill Text</h3>
+<form id="skill-compile-form"><label for="skill-item-id">Catalog Skill ID (optional, overrides markdown below)</label><input id="skill-item-id" placeholder="b045ca054838402e"><label for="skill-name">Or inline skill name</label><input id="skill-name" placeholder="custom-skill"><label for="skill-markdown">Or inline SKILL.md markdown</label><textarea id="skill-markdown" placeholder="# Procedure&#10;1. Inspect input&#10;# Verification&#10;- Verify output schema"></textarea><button type="submit">Compile workflow steps to draft</button></form><details><summary>Source inventory and conversion notes</summary><div class="filters"><label>Search<input id="triage-search" type="search" placeholder="Chief, research, PDF…"></label><label>Type<select id="triage-kind"><option value="">All</option><option value="skill">Skills</option><option value="plugin">Plugins</option></select></label><label>Proposal<select id="triage-proposal"><option value="">All</option><option>combine</option><option>replace</option><option>keep-as-room-adapter</option></select></label></div><p id="triage-count"></p><div id="triage-items"></div></details></details>
+<div id="board-toolbar" class="phase-actions">
+<button id="board-preset-tdd" type="button">Preset: Strict TDD</button>
+<button id="board-preset-fast" type="button">Preset: Fast-Path</button>
+<button id="board-preset-rescue" type="button">Preset: Legacy Rescue</button>
+<button id="board-preset-drzero" type="button">Preset: Dr. Zero</button>
+<button id="board-layout" type="button">Auto-Layout Waves</button>
+<button id="board-zoom-out" type="button">Zoom &minus;</button>
+<span id="board-zoom-pct" class="muted">100%</span>
+<button id="board-zoom-in" type="button">Zoom +</button>
+<button id="board-zoom-fit" type="button">Fit Map</button>
+<button id="board-zoom-reset" type="button">100%</button>
+<button id="board-add" type="button">+ Add Room</button>
+<button id="board-fork" type="button">Fork Board</button>
+<button id="board-save" type="button">Save Map</button>
+<button id="board-compile" type="button">Compile Draft in Designer</button>
+<button id="board-refresh" type="button">Refresh Telemetry</button>
+</div>
+<p id="board-status" role="status"></p>
+<div class="board-shell">
+<div class="board-stage"><svg id="board-svg" viewBox="0 0 1480 720" preserveAspectRatio="xMidYMid meet" role="img" aria-label="DungeonBoard room graph"></svg></div>
+<aside id="board-inspector" class="phase-card">
+<h3>Room &amp; Gate Inspector</h3>
+<p id="board-inspector-empty" class="muted">Click any room card on the board to edit its skill, tier, sandbox, exit gate, or one-click upstream dependencies.</p>
+<div id="board-inspector-form" hidden>
+<div class="draft-actions"><button id="b-open-room" type="button">Open Room</button><button id="b-fix-failure" type="button" hidden>Examine &amp; Fix Failure</button></div>
+<label for="b-id">Room ID</label><input id="b-id" readonly>
+<label for="b-label">Custom Room Name</label><input id="b-label">
+<label for="b-description">Room Description</label><textarea id="b-description" placeholder="Custom summary of what this room accomplishes…"></textarea>
+<input id="b-skill" type="hidden">
+<div hidden><input id="b-source-skill"><input id="b-source-author"><input id="b-source-path"></div>
+<label for="b-tier">Model Tier</label><select id="b-tier"><option value="system_1_local">system_1_local</option><option value="player_2">player_2</option></select>
+<label for="b-sandbox">Sandbox Mode</label><select id="b-sandbox"><option value="ro">ro</option><option value="apfs_rw">apfs_rw</option><option value="research_net">research_net</option></select>
+<label for="b-output">Primary Output Artifact</label><input id="b-output">
+<label for="b-gate">Exit Gate Assertion</label><input id="b-gate">
+<label>One-Click Upstream Dependencies</label><div id="b-deps-toggles" class="dep-chips"></div><label>Next Logical Rooms (On Pass)</label><div id="b-next-pass" class="dep-chips"></div><label>Recovery Branches (On Fail)</label><div id="b-next-fail" class="dep-chips"></div>
+<button id="b-delete-room" type="button">Remove Room</button>
+<hr>
+<h4>Test This Room (Offline Gate)</h4>
+<label for="b-test-input">Single-room test input (or diff for R6/R7)</label>
+<textarea id="b-test-input" placeholder="Real task prompt required for a skill room; unified diff for R6/R7…"></textarea>
+<label for="b-test-template">Apply approved R9 gate template</label>
+<div class="search-line"><select id="b-test-template" aria-label="Approved gate templates"></select><button id="b-apply-template" type="button">Apply</button></div>
+<label for="b-test-kind">Gate kind</label>
+<select id="b-test-kind">
+<option value="non_empty">non_empty (min bytes)</option>
+<option value="contains_all">contains_all (comma-separated)</option>
+<option value="not_contains">not_contains (comma-separated)</option>
+<option value="json_required_keys">json_required_keys (comma-separated)</option>
+<option value="json_subset">json_subset (JSON object)</option>
+<option value="text_equals">text_equals (exact)</option>
+</select>
+<label for="b-test-expected">Expected gate value</label>
+<input id="b-test-expected" value="10" placeholder="10 or token1, token2">
+<p class="muted">A gate failure describes this test case. It does not rate the skill as a whole.</p>
+<button id="b-test-room" type="button">Test This Room</button>
+</div>
+<div id="wire-inspector" hidden>
+<hr>
+<h4>Wire Connection Inspector</h4>
+<p id="w-title"></p>
+<p id="w-badge" class="muted"></p>
+<p id="w-explanation"></p>
+<p id="w-traffic" class="muted"></p>
+<div id="w-failure-box" class="failure-box" hidden><p id="w-failure-text"></p><div class="draft-actions"><button id="w-open-target" type="button">Examine Connected Room</button></div></div>
+<label for="w-kind">Expected deliverable</label><select id="w-kind"><option value="unspecified">Not specified yet</option><option value="filled_form">Filled form</option><option value="document">Document</option><option value="test_receipt">Test result / receipt</option><option value="structured_data">Structured data</option><option value="text">Text / report</option><option value="other">Other artifact</option></select>
+<label for="w-deliverable">What should arrive?</label><input id="w-deliverable" maxlength="160" placeholder="Filled application form, passed test receipt…">
+<label for="w-artifact">File / artifact</label><input id="w-artifact" placeholder="out/completed-application.pdf">
+<label for="w-state">Required completion state</label><select id="w-state"><option value="unspecified">Not specified yet</option><option value="present">File present</option><option value="complete">Complete</option><option value="filled">Required form fields filled</option><option value="checks_passed">Independent checks passed</option><option value="validated">Validated</option><option value="reviewed">Reviewed</option></select>
+<label for="w-criteria">Acceptance condition</label><textarea id="w-criteria" maxlength="1500" placeholder="Required fields, test suite, validation or other evidence the next room needs"></textarea>
+<p id="w-verification" role="status"></p><input id="w-purpose" type="hidden"><textarea id="w-note" hidden></textarea>
+<div class="draft-actions"><button id="w-save" type="button">Save Handoff</button><button id="w-disconnect" type="button">Disconnect Wire</button></div>
+</div>
+<pre id="board-json" hidden></pre>
+</aside>
+</div>
+<section id="room-drawer" class="phase-card" hidden>
+<div class="section-head"><div><h3 id="rd-title">Opened Room</h3><p id="rd-citation" class="muted" hidden></p></div><div class="draft-actions"><span id="rd-status-pill" class="muted"></span><button id="rd-close" type="button">Close Room</button></div></div>
+<div id="rd-failure-panel" class="failure-box" hidden>
+<h4>Failure Point Detected &mdash; Examine &amp; Fix</h4>
+<p id="rd-failure-summary"></p>
+<pre id="rd-failure-list"></pre>
+<div class="draft-actions"><button id="rd-add-guard" type="button">Add Recovery Guard / Librarian</button><button id="rd-record-fix" type="button">Record Fix &amp; Re-Test Room</button></div>
+</div>
+<div class="workspace">
+<div>
+<label for="rd-label">Custom Room Name</label><input id="rd-label" maxlength="120">
+<label for="rd-purpose-category">Room purpose category</label><select id="rd-purpose-category"></select>
+<label for="rd-purpose">Purpose</label><input id="rd-purpose" maxlength="1000">
+<label for="rd-executor">Runs with</label><select id="rd-executor"><option value="model">Model</option><option value="station">Script</option></select>
+<div id="rd-model-binding"><label for="rd-model">Model connection</label><select id="rd-model"></select><p id="rd-model-status" role="status"></p><button id="rd-model-manage" type="button">Model connections…</button></div>
+<label for="rd-script">Registered script version</label><select id="rd-script"></select>
+<label for="rd-inputs">Declared Inputs (comma-separated)</label><input id="rd-inputs">
+<details id="rd-research" hidden><summary>Pathfinder research questions</summary><p>For a Markdown input the Researcher may gather, ask for the specific information the room needs.</p><div id="rd-research-inputs"></div></details>
+<div id="rd-data-policy"><label for="rd-data-classification">Provider data permission</label><select id="rd-data-classification"><option value="local-only">Local only · no hosted model</option><option value="public">Public · reviewed for the configured provider</option></select><p class="muted">Public covers the instructions, inputs and output requirements. Upstream rooms must also be public. Hosted inference still needs the workspace owner's opt-in.</p></div>
+<label for="rd-description">Room Description</label><textarea id="rd-description" maxlength="1000"></textarea>
+<div hidden><input id="rd-source-skill"><input id="rd-source-author"></div>
+<p id="rd-capability"></p><p id="rd-readiness" role="status"></p>
+<label for="rd-mission">Work instructions</label><textarea id="rd-mission" maxlength="32768"></textarea>
+<label for="rd-outputs">Declared Outputs (comma-separated)</label><input id="rd-outputs">
+<div id="rd-output-contracts"></div><label for="rd-exit-gate">Required evidence / pass criterion (description)</label><input id="rd-exit-gate">
+<p id="rd-status" role="status"></p>
+<label for="rd-checks">Declarative Checks JSON</label><textarea id="rd-checks" spellcheck="false"></textarea>
+<div class="draft-actions"><button id="rd-fork" type="button">Fork Room for New Purpose</button><button id="rd-library-fork" type="button">Save Fork in Room Library</button>
+<button id="rd-save" type="button">Save Room Changes</button><button id="rd-test" type="button">Set Up a Room Test</button></div>
+</div>
+<div>
+<h4>Next Room Decision</h4>
+<label for="rd-outcome">Room outcome</label><select id="rd-outcome"><option value="pass">Pass → next task</option><option value="fail">Fail → repair / loop back</option><option value="missing_info">Missing evidence → retrieve context</option></select>
+<p id="rd-next-status" role="status"></p><button id="rd-route-reset" type="button">Start New Route Preview</button><div id="rd-next-options" class="dep-chips"></div>
+<details><summary>Add a conditional next-room branch</summary><label for="rd-next-search">Find a target room</label><input id="rd-next-search" placeholder="Search by purpose, output or format"><button id="rd-next-find" type="button">Find Rooms</button><select id="rd-next-target" size="6" aria-label="Target room"></select><label for="rd-next-condition">Condition to review before following</label><input id="rd-next-condition"><label for="rd-next-limit">Maximum visits in a route</label><input id="rd-next-limit" type="number" min="1" max="12" value="2"><button id="rd-next-save" type="button">Save Next-Room Branch</button></details>
+<h4>Incoming Wire Connections</h4><div id="rd-incoming"></div>
+<h4>Outgoing Wire Connections</h4><div id="rd-outgoing"></div>
+<h4>Mastery &amp; Candidate Gate Rules</h4><pre id="rd-rules"></pre>
+<h4>Recent Job &amp; Pathfinder Events</h4><pre id="rd-events"></pre>
+</div>
+</div>
+</section>
+<section id="pf-panel" class="phase-card"><h3>Pathfinder Scout Mode (APFS Checkpoints &amp; Sub-Dungeons)</h3><p class="muted">Constrained per-turn room selection from eligible checkpoints with clean <code>cp -cR</code> rollback on failure and non-failure Librarian/Researcher <code>REQUEST_INFO</code> handoffs.</p><div class="phase-grid"><div><label for="pf-goal">Pathfinder Goal</label><input id="pf-goal" maxlength="1400" placeholder="Discover a verified room path and pass exit checks"></div><div id="pf-steps-control"><label for="pf-max-steps">Max Steps</label><input id="pf-max-steps" type="number" min="1" max="24" value="12"></div><div><label for="pf-runs-select">Recent Pathfinder Runs</label><select id="pf-runs-select"></select></div></div><div id="pf-task-control"><label for="pf-task-input">Optional Starter Task Input (<code>in/task.txt</code>)</label><textarea id="pf-task-input" placeholder="Input context or diff payload seeded into base checkpoint…"></textarea></div><div class="phase-actions"><button id="pf-run-btn" type="button">Run Pathfinder on Active Board</button><button id="pf-crystallize-btn" type="button">Crystallize Verified Path as Static Board</button></div><p id="pf-status" role="status"></p><pre id="pf-trace"></pre></section>
+</section>
+<section id="topologies-view" hidden>
+<h2>Room Topologies &amp; Verification</h2>
+<p class="muted">Configure room connections, review verification rules, and inspect route results. Skill conversion is available inside Dungeon Builder.</p>
+<div class="phase-actions"><button id="topo-refresh" type="button">Refresh topologies &amp; conversions</button><button id="topo-demo-clean" type="button">Load clean R6+R7 gate draft</button><button id="topo-demo-poisoned" type="button">Load poisoned R6+R7 gate draft</button></div>
+<form id="topo-reconf-form"><label for="topo-profile">Topology profile</label><select id="topo-profile"></select><label for="topo-unplug">Unplug optional slots (comma-separated, e.g. <code>R4_tdd_red.tests</code>)</label><input id="topo-unplug" placeholder="R4_tdd_red.tests"><label for="topo-inject">Inject rooms (comma-separated, e.g. <code>R2_research_scout</code>)</label><input id="topo-inject" placeholder="R2_research_scout"><button type="submit">Reconfigure &amp; validate DAG</button></form>
+<p id="topo-status" role="status"></p><p id="topo-summary" class="muted"></p>
+<div id="topo-waves" class="phase-grid"></div>
+<pre id="topo-yaml"></pre>
+<h3>ECC 9-Room Reference Catalog</h3>
+<div id="topo-catalog" class="phase-grid"></div>
+
+<p id="skill-compile-status" role="status"></p>
+<pre id="skill-compile-out"></pre>
+<h3>R9 Conversion Retro &amp; Candidate Gate Rules</h3>
+<form id="conv-form"><label for="conv-job-id">Job ID</label><input id="conv-job-id" required placeholder="dng_000000000000"><label for="conv-room-id">Room ID</label><input id="conv-room-id" required placeholder="R6_scope_guard"><label for="conv-failure">Failure mode</label><input id="conv-failure" required placeholder="OUT_OF_SCOPE_EDIT"><label for="conv-root">Root cause</label><input id="conv-root" required placeholder="Modified config/prod.yaml outside spec allowlist"><label for="conv-intervention">Intervention</label><input id="conv-intervention" required placeholder="Reverted unauthorized file and re-ran scope-guard"><label for="conv-state">Resulting state</label><select id="conv-state"><option value="RESCUED">RESCUED</option><option value="CLEARED">CLEARED</option><option value="PASSED">PASSED</option><option value="ANDON_TRIPPED">ANDON_TRIPPED</option></select><label><input id="conv-promote" type="checkbox"> Queue candidate permanent gate rule (<code>CANDIDATE_PENDING_REVIEW</code>, never auto-promoted)</label><label for="conv-rule">Candidate gate rule text</label><input id="conv-rule" placeholder="Block diffs touching config/prod.yaml unless explicitly allowlisted"><button type="submit">Record conversion delta</button></form>
+<div id="conv-rules-review" class="phase-grid"></div>
+<pre id="conv-list"></pre>
+<h3>Doc 07 &middot; Librarian &amp; Researcher Retrieval Telemetry</h3><p id="ret-summary" class="muted">Logged separately from code-room conversions; verified findings can be promoted to the local Librarian index.</p><div id="ret-events" class="phase-grid"></div><h4>Promoted Local Librarian Notes</h4><div id="ret-notes" class="phase-grid"></div><h3>Module Progression &amp; Reinforced Route Traffic</h3><p id="web-prog-summary" class="muted">Mastery tiers advance from T0_SCOUT &rarr; T1_VERIFIED &rarr; T2_GATED_PROVEN &rarr; T3_HIGHWAY as runs clear without rollbacks.</p><div id="web-prog-cards" class="phase-grid"></div><pre id="web-edge-list"></pre>
+</section>
+<section id="triage-view" hidden><div class="module-browser-tools"><input id="modules-search" placeholder="Find by name, purpose or output" aria-label="Find modules"><select id="modules-category" aria-label="Module category"><option value="">All categories</option></select><select id="modules-purpose" aria-label="Room purpose"><option value="">All room purposes</option></select><button id="modules-refresh" type="button">Sync Library</button><button id="modules-review" type="button">Review completeness</button></div><p id="modules-status" role="status"></p><div id="modules-items"></div><div class="module-pager"><button id="modules-prev" type="button">Previous</button><span id="modules-page"></span><button id="modules-next" type="button">Next</button></div></section>
+<p id="error" role="alert"></p><footer>One active dungeon at a time · local model broker · offline Docker execution and gates · recoverable artifacts</footer>
+</main></body></html>
