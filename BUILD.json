@@ -1,6 +1,6 @@
 {
  "version": "0.1.0-preview.1",
- "engine_id": "2c593753e319",
+ "engine_id": "34306f84dbde",
  "python_version": "3.14.10",
  "modules": [
   {
@@ -139,12 +139,23 @@
    "pack": "audit-bookkeeping",
    "name": "Audit & Bookkeeping",
    "level_id": "audit_bookkeeping_v1",
-   "rooms": 142,
+   "rooms": 143,
    "model_rooms": 33,
    "sample": "sample-books-made-up.json",
    "bind_as": "in/books.json",
    "third_party": false,
-   "register_output": "audit and bookkeeping script steps registered: 109"
+   "register_output": "audit and bookkeeping script steps registered: 110"
+  },
+  {
+   "pack": "legal-citation-check",
+   "name": "Legal Citation Check",
+   "level_id": "legal_citation_check_v1",
+   "rooms": 244,
+   "model_rooms": 80,
+   "sample": "sample-shelf-made-up.json",
+   "bind_as": "in/shelf.json",
+   "third_party": false,
+   "register_output": "legal citation check script rooms registered: 164"
   },
   {
    "pack": "accounting-and-finance",

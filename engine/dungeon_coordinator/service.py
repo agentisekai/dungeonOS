@@ -64,6 +64,8 @@ def _validate_queue_permit(service, context, paths, purpose, models, souls, mode
 class DungeonService:
     def __init__(self, config=None, *, store=None, models=None, archive=None):
         self.config = config or load_config()
+        from . import limits
+        limits.configure(self.config)   # dungeon_room_limit, run_step_limit
         self.max_concurrent_dungeons = worker_lane_count(self.config)
         from .kernel_bootstrap import configure_kernel
         configure_kernel(self.config['kernel_root'])
@@ -107,6 +109,8 @@ class DungeonService:
         self.designer = DungeonDesigner(self)
         self.pathfinder = PathfinderOrchestrator(self)
         self.requests = RequestIntake(self)
+        from .gate_proof_at import attach as _gate_proof_attach
+        _gate_proof_attach(self)
         from .room_qualification import board_qualification, validate_worker_job
         self._summary_kept = {}
 
@@ -249,7 +253,7 @@ class DungeonService:
         from .room_qualification import public_permit_context
         _validate_queue_permit(self, qualification_context, card_paths, execution_purpose,
             room_models, room_souls, room_modes, room_stations, admission)
-        if not isinstance(card_paths, list) or not 1 <= len(card_paths) <= 256:
+        if not isinstance(card_paths, list) or not 1 <= len(card_paths) <= __import__('dungeon_coordinator.limits', fromlist=['steps']).steps():
             raise ValueError('Provide 1–32 mission cards')
         if (
             (room_models is not None and not isinstance(room_models, dict))

@@ -20,6 +20,8 @@
 #   --no-model-download   never install Ollama or fetch a model
 #   --work DIR            the folder Fox may read and write           default <home>/data/work
 #   --pathfinder on|off   Pathfinder (unfinished, labelled, offered and started only on a yes)   default on
+#   --agent NAME          auto, claude-code, codex or none: the signed-in agent that plans, scouts and is player 2   default auto
+#   --agent-command PATH  the full path of that agent's program, when it is not on PATH (with --agent claude-code or codex)
 #   --no-tests            install the modules without running their Tests
 #   --connect             register the engine with Claude Code / Codex when found
 #   --service NAME        systemd service name                        default dungeonos
@@ -31,7 +33,7 @@ VERSION=$(cat "$HERE/VERSION")
 HOME_DIR=${DUNGEONOS_HOME:-$HOME/dungeonos}
 PORT=8090; MODEL_SERVER=http://127.0.0.1:11434; MODEL=gpt-oss:20b; WORK=; PATHFINDER=on
 SERVICE=dungeonos; DATABASE=dungeonos; YES=0; TESTS=1; MODEL_DOWNLOAD=ask; CONNECT=ask; DOCKER_NO_NETWORK=0; PORT_GIVEN=0
-MODEL_GIVEN=0; INSTALL_OLLAMA=0; MODEL_LINK=; STANDING=
+MODEL_GIVEN=0; INSTALL_OLLAMA=0; MODEL_LINK=; STANDING=; AGENT=auto; AGENT_GIVEN=0; AGENT_CMD=; AGENT_CMD_GIVEN=; AGENT_WORK=; BRIDGE_PORT=18470
 # "low" thinking for a model that has a thinking mode, none for one that has not (Ollama refuses the setting otherwise)
 think_for() { curl -fsS -m 8 "$MODEL_SERVER/api/show" -d "{\"model\": \"$MODEL\"}" 2>/dev/null | grep -o '"capabilities": *\[[^]]*\]' | grep -q '"thinking"' && echo low || echo ""; }
 model_size() { [ "$1" = gpt-oss:20b ] && echo "13.8 GB" || echo "Ollama shows the size as it fetches"; }
@@ -42,7 +44,8 @@ while [ $# -gt 0 ]; do
     --service) SERVICE=$2; shift 2;; --database) DATABASE=$2; shift 2;;
     --yes|-y) YES=1; shift;; --no-tests) TESTS=0; shift;; --no-model-download) MODEL_DOWNLOAD=no; shift;; --fetch-model) MODEL_DOWNLOAD=yes; shift;; --install-ollama) INSTALL_OLLAMA=1; MODEL_DOWNLOAD=yes; shift;;
     --connect) CONNECT=yes; shift;; --docker-no-network) DOCKER_NO_NETWORK=1; shift;;
-    -h|--help) sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; exit 0;;
+    --agent) AGENT=$2; AGENT_GIVEN=1; shift 2;; --agent-command) AGENT_CMD_GIVEN=$2; AGENT_GIVEN=1; shift 2;;
+    -h|--help) sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'; exit 0;;
     *) echo "unknown option: $1 (try --help)"; exit 2;;
   esac
 done
@@ -136,6 +139,8 @@ NEED_APT=""
 command -v psql >/dev/null 2>&1 && command -v pg_lsclusters >/dev/null 2>&1 || NEED_APT="$NEED_APT postgresql postgresql-client"
 command -v docker >/dev/null 2>&1 || NEED_APT="$NEED_APT docker.io"
 command -v curl >/dev/null 2>&1 || NEED_APT="$NEED_APT curl ca-certificates"
+# Ollama's own installer unpacks with zstd, which a fresh Ubuntu does not have
+[ "$INSTALL_OLLAMA" = 0 ] || command -v zstd >/dev/null 2>&1 || NEED_APT="$NEED_APT zstd"
 ROOM_IMAGE="dungeonos-room:$VERSION"
 HAVE_BASE=0; command -v docker >/dev/null 2>&1 && sudo docker image inspect python:3.12-slim >/dev/null 2>&1 && HAVE_BASE=1
 
@@ -234,11 +239,37 @@ elif model_ready; then note "$MODEL is ready at $MODEL_SERVER"; MODEL_READY=1
 else note "WARNING: no model $MODEL at $MODEL_SERVER yet. The engine starts; model rooms and chat wait until it is there."; MODEL_READY=0; fi
 [ "$INSTALL_OLLAMA" = 1 ] || note "this model server was here before setup; the modules are tested with it answering 2 requests at once (OLLAMA_NUM_PARALLEL=2)"
 
+# The signed-in agent on this machine (Claude Code or Codex), when there is one: it plans for Pathfinder, answers
+# the rooms of a path's making, and is player 2 for a room the local model was refused on twice. Its own sign-in is
+# its own; no key is read or written. With none, Pathfinder plans in rooms on the local model. A setting afterwards.
+find_agent() {  # find_agent claude|codex -> full path
+  for c in "$1" "$1.exe"; do p=$(command -v "$c" 2>/dev/null) && [ -n "$p" ] && { echo "$p"; return 0; }; done; return 1
+}
+if [ -n "$AGENT_CMD_GIVEN" ]; then  # the program was named: which agent it is comes from --agent, else from its file name
+  [ -x "$AGENT_CMD_GIVEN" ] || stop "--agent-command $AGENT_CMD_GIVEN is not a program that can be run"
+  [ "$AGENT" != auto ] || case "$(basename "$AGENT_CMD_GIVEN")" in codex*) AGENT=codex;; *) AGENT=claude-code;; esac
+  find_agent() { echo "$AGENT_CMD_GIVEN"; }
+fi
+case "$AGENT" in
+  auto) if AGENT_CMD=$(find_agent claude); then AGENT=claude-code; elif AGENT_CMD=$(find_agent codex); then AGENT=codex; else AGENT=none; AGENT_CMD=; fi;;
+  claude-code) AGENT_CMD=$(find_agent claude) || { note "WARNING: --agent claude-code, but no claude program was found; continuing without an agent"; AGENT=none; AGENT_CMD=; };;
+  codex) AGENT_CMD=$(find_agent codex) || { note "WARNING: --agent codex, but no codex program was found; continuing without an agent"; AGENT=none; AGENT_CMD=; };;
+  *) AGENT=none; AGENT_CMD=;;
+esac
+if [ "$AGENT" != none ]; then
+  case "$AGENT_CMD" in
+    *.exe) WIN=$(cd /mnt/c 2>/dev/null && cmd.exe /c "echo %LOCALAPPDATA%" 2>/dev/null | tr -d '\r' || true)
+           AGENT_WORK=$([ -n "$WIN" ] && wslpath "$WIN" 2>/dev/null || echo "")
+           [ -n "$AGENT_WORK" ] && [ -d "$AGENT_WORK" ] && AGENT_WORK="$AGENT_WORK/dungeonos-agent-work" || AGENT_WORK=;;
+  esac
+  while ! port_free "$BRIDGE_PORT"; do BRIDGE_PORT=$((BRIDGE_PORT + 1)); done
+fi
+
 say "Settings, service and start"
-"$HOME_DIR/python/bin/python3" - "$HOME_DIR" "$PORT" "$SERVICE" "$DATABASE" "$PGP" "$MODEL_SERVER" "$MODEL" "$WORK" "$PATHFINDER" "$MODEL_LINK" "$STANDING" "$([ -n "$MODEL_LINK" ] && echo keep || think_for)" <<'PY'
+"$HOME_DIR/python/bin/python3" - "$HOME_DIR" "$PORT" "$SERVICE" "$DATABASE" "$PGP" "$MODEL_SERVER" "$MODEL" "$WORK" "$PATHFINDER" "$MODEL_LINK" "$STANDING" "$([ -n "$MODEL_LINK" ] && echo keep || think_for)" "$AGENT" "$AGENT_CMD" "$AGENT_WORK" "$BRIDGE_PORT" "$AGENT_GIVEN" <<'PY'
 import json, sys
 from pathlib import Path
-home, port, service, database, pgport, server, model, work, pathfinder, link, standing, think = sys.argv[1:13]
+home, port, service, database, pgport, server, model, work, pathfinder, link, standing, think, agent, agent_command, agent_work, bridge_port, agent_given = sys.argv[1:18]
 path = Path(home) / 'settings.json'
 settings = json.loads(path.read_text()) if path.is_file() else {}
 first = not settings
@@ -257,6 +288,16 @@ if think != 'keep':
 if standing:
     settings['standing_rooms'] = int(standing)
 settings['pathfinder'] = pathfinder
+# an install made by an earlier build: its Pathfinder settings move to the ones this build was proven with
+before_agent = 'agent' not in settings
+if before_agent:
+    for key in ('pathfinder_planner', 'request_bytes'):
+        settings.pop(key, None)
+# the agent is looked for on a first install; afterwards the setting is the person's, unless --agent was given
+if before_agent or agent_given == '1':
+    settings.update(agent=agent, agent_command=agent_command, agent_work=agent_work)
+    if agent != 'none':
+        settings['agent_bridge_port'] = int(bridge_port)
 if first or work not in settings.get('work_folders', []):
     settings['work_folders'] = [work] + [w for w in settings.get('work_folders', []) if w != work]
 path.write_text(json.dumps(settings, indent=1) + '\n')
@@ -296,6 +337,7 @@ say "Done"
 "$HOME_DIR/app/bin/dungeonos" status || true
 cat <<EOF
 
+   Agent on this machine:      $([ "$AGENT" = none ] && echo "none found. Pathfinder plans in rooms on the local model and there is no player 2. Install and sign in to Claude Code or Codex, then run setup again, or set \"agent\" in the settings." || echo "$AGENT ($AGENT_CMD). It plans for Pathfinder, answers the rooms of a path's making, and takes a room the local model was refused on twice; what such a room is shown goes to that agent. To keep everything on the local model: \"agent\": \"none\" in the settings.")
    From Claude Code or Codex:  the plugin "dungeon-os-local" (registered: $CONNECT). Ask for a job; the agent sends it through
                                the sealed rooms, a local model tries each room first, and the agent steps in where a room is refused.
                                To register it later or by hand: $HOME_DIR/dungeonos connect

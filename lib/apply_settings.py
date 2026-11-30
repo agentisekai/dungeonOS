@@ -37,7 +37,17 @@ DEFAULTS = {
     'work_folders': [],            # folders Fox may read and write; empty means <home>/data/work
     'pathfinder': 'on',            # "on" or "off". On: offered when no module fits, labelled unfinished, starts on a yes
     'pathfinder_offer': True,      # False: Pathfinder starts by itself when no module fits
-    'pathfinder_planner': 'rooms',  # who plans for Pathfinder: "rooms" (small rooms on the local model), a name from pathfinder_planners, or a model name
+    'pathfinder_planner': 'auto',  # who plans for Pathfinder: "auto" (the agent below when there is one, else "rooms"), "rooms" (small rooms on the local model), a name from pathfinder_planners, or a model name
+    'pathfinder_goal': 'gate',     # "gate": the goal is what the last gate checks; "module": the end product of the last wanted module
+    'pathfinder_join': 'filter',   # "filter": a pasted block is bound by script to a starter file of the same kind when it is the only candidate; "" : the older way
+    'pathfinder_run_budget': 8,    # engine runs one path may spend
+    'request_bytes': 16384,        # how large a request (with what is pasted into it) may be
+    'agent': 'none',               # the signed-in agent program on this machine: "claude-code", "codex" or "none". Setup looks for one; change it here
+    'agent_command': '',           # the full path of that program
+    'agent_work': '',              # the folder it is started in (empty: <home>/data/agent-work)
+    'agent_bridge_port': 18470,    # the agent answers rooms through a small service on this machine, on this port
+    'pathfinder_scout': 'auto',    # who answers the rooms of a path's making: "auto" (the agent when there is one), "off", or a model route
+    'player2': 'auto',             # a room refused twice goes to: "auto" (the agent when there is one) or "off"
     'pathfinder_planners': {},     # planners that can be chosen: a command (for example a signed-in agent's command line) or a model route
     'pathfinder_planner_sees': 'request+menu',  # what the planner is shown: "request", "request+menu" or "request+menu+documents"
     'plugin_tools': 'default',     # what the plugin serves: "default" (Pathfinder, modules, status), "all" (adds Fox), or "full" (every engine tool)
@@ -116,6 +126,22 @@ WantedBy=multi-user.target
     return units
 
 
+AGENT_SYSTEM = 'You are the pathfinder of a DungeonOS install. You answer with one JSON object and nothing else. You run no tool and no command.'
+
+
+def agent_entry(agent, command, work):
+    """How the signed-in agent program is asked one question. No key, token or password is read or written: the
+    program's own sign-in is its own. Its tools, connectors and the person's own settings are off for the call."""
+    if agent == 'claude-code':
+        return {'kind': 'command', 'prompt': 'stdin', 'answer': 'json:result', 'cwd': work, 'timeout_seconds': 180,
+                'env': {'CLAUDE_CODE_SAFE_MODE': '1'},
+                'argv': [command, '--print', '--output-format', 'json', '--tools', '', '--disable-slash-commands',
+                         '--no-session-persistence', '--max-turns', '1', '--max-budget-usd', '0.50', '--strict-mcp-config',
+                         '--mcp-config', 'empty-mcp.json', '--setting-sources', 'project', '--system-prompt', AGENT_SYSTEM]}
+    return {'kind': 'command', 'prompt': 'arg', 'answer': 'file:planner-answer.txt', 'cwd': work, 'timeout_seconds': 240,
+            'argv': [command, 'exec', '--sandbox', 'read-only', '--skip-git-repo-check', '-o', 'planner-answer.txt', AGENT_SYSTEM + '\n\n{prompt}']}
+
+
 def build(home, settings, user):
     version = (home / 'app' / 'VERSION').read_text().strip()
     data = home / 'data'
@@ -136,7 +162,7 @@ def build(home, settings, user):
         'schema': settings['database'],
         'docker_image': f'dungeonos-room:{version}',
         'docker_context': settings['docker_context'],
-        'max_input_bytes': 4096,
+        'max_input_bytes': int(settings.get('request_bytes') or 16384),
         'station_max_input_bytes': 65536,
         'models': {'local-main': {
             'provider': 'ollama', 'model': settings['model'], 'endpoint': model_endpoint(settings), 'inference_enabled': True,
@@ -171,10 +197,44 @@ def build(home, settings, user):
     if planner:
         config['path_planner_model'] = planner
     # the door the plugin and the command line use, and Pathfinder built to pick from the installed modules
-    config.update(chat_door=True, pathfinder_design='scout_run', pathfinder_planner=str(settings.get('pathfinder_planner') or 'rooms'),
-                  pathfinder_planner_sees=str(settings.get('pathfinder_planner_sees') or 'request+menu'))
-    if settings.get('pathfinder_planners'):
-        config['pathfinder_planners'] = dict(settings['pathfinder_planners'])
+    agent, command = str(settings.get('agent') or 'none'), str(settings.get('agent_command') or '')
+    agent_on = agent in ('claude-code', 'codex') and bool(command)
+    agent_work = str(settings.get('agent_work') or (data / 'agent-work'))
+    planners = dict(settings.get('pathfinder_planners') or {})
+    if agent_on and agent not in planners:
+        planners[agent] = agent_entry(agent, command, agent_work)
+    planner_name = str(settings.get('pathfinder_planner') or 'auto')
+    if planner_name == 'auto':
+        planner_name = agent if agent_on else 'rooms'
+    config.update(chat_door=True, pathfinder_design='scout_run', pathfinder_planner=planner_name,
+                  pathfinder_planner_sees=str(settings.get('pathfinder_planner_sees') or 'request+menu'),
+                  pathfinder_goal=str(settings.get('pathfinder_goal') or 'gate'), pathfinder_run_budget=int(settings.get('pathfinder_run_budget') or 8))
+    if settings.get('pathfinder_join'):
+        config['pathfinder_join'] = str(settings['pathfinder_join'])
+    if planners:
+        config['pathfinder_planners'] = planners
+    # the agent as scout and as player 2, through the bridge on this machine (it speaks the model server's interface)
+    bridge = f"http://127.0.0.1:{int(settings.get('agent_bridge_port') or 18470)}"
+    scout = str(settings.get('pathfinder_scout') or 'off')
+    use_bridge = False
+    if scout == 'auto':
+        if agent_on:
+            config['models']['scout'] = {'provider': 'ollama', 'model': agent, 'endpoint': bridge, 'inference_enabled': True, 'timeout_seconds': 300}
+            config['pathfinder_scout'] = 'scout'
+            use_bridge = True
+    elif scout != 'off':
+        config['pathfinder_scout'] = scout
+    if agent_on and str(settings.get('player2') or 'off') == 'auto' and not reask:
+        local = [name for name, route in config['models'].items()
+                 if name != 'scout' and isinstance(route, dict) and route.get('provider') == 'ollama' and route.get('inference_enabled', True)]
+        ladder = {}
+        for name in local:
+            config['models'][name + '-again'] = dict(config['models'][name])
+            ladder[name] = [name + '-again', 'player2']
+        config['models']['player2'] = {'provider': 'ollama', 'model': 'player2', 'endpoint': bridge, 'inference_enabled': True, 'timeout_seconds': 900}
+        config['player2_bridge'] = {'session_wait_seconds': 600, 'listening_within_seconds': 180}
+        config['room_escalation'] = ladder
+        use_bridge = True
     if settings.get('script_fixable_replies') is True:
         config['script_fixable_replies'] = True
     if str(settings.get('privacy_mode', 'off')).lower() in ('on', 'true', 'yes', '1'):
@@ -186,6 +246,7 @@ def build(home, settings, user):
         config['privacy'] = {'vault_root': str(data / 'privacy-vault'),
                              'detector': {'model_path': str(site), 'model_sha256': digest.hexdigest(), 'score_threshold': 0.35}}
     service = settings['service']
+    agent_path = (str(Path(command).parent) + ':') if agent_on and '/' in command else ''
     units = {f'{service}.service': f'''[Unit]
 Description=DungeonOS engine and console (port {settings['port']})
 After=network.target postgresql.service docker.service
@@ -195,7 +256,7 @@ StartLimitBurst=5
 User={user}
 WorkingDirectory={home}/app/engine
 Environment=PYTHONPATH={home}/app/engine:{home}/app/kernel
-Environment=PATH={home}/venv/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+Environment=PATH={home}/venv/bin:{agent_path}/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 Environment=PGPORT={int(settings['postgres_port'])}
 ExecStart={home}/venv/bin/python -m dungeon_coordinator --config {data}/config/config.json serve --port {int(settings['port'])}
 Restart=on-failure
@@ -216,14 +277,28 @@ Persistent=true
 [Install]
 WantedBy=timers.target
 '''}
+    if use_bridge:
+        units[f'{service}-agent-bridge.service'] = f'''[Unit]
+Description=DungeonOS agent bridge: the signed-in agent ({agent}) as scout and player 2, on 127.0.0.1 only
+After=network.target
+[Service]
+User={user}
+WorkingDirectory={data}
+Environment=PATH={agent_path}/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+ExecStart={home}/python/bin/python3 {home}/app/lib/agent_model_bridge.py {data}/config/config.json session+{agent} {int(settings.get('agent_bridge_port') or 18470)}
+Restart=on-failure
+RestartSec=3
+[Install]
+WantedBy=multi-user.target
+'''
     units.update(link_units(settings, home, user))
-    return config, units, work
+    return config, units, work, (agent_work if agent_on else '')
 
 
 def main():
     home = Path(sys.argv[1]).expanduser().resolve()
     settings = load(home)
-    config, units, work = build(home, settings, getpass.getuser())
+    config, units, work, agent_work = build(home, settings, getpass.getuser())
     if '--print' in sys.argv:
         print(json.dumps({'config': config, 'units': sorted(units)}, indent=1))
         return
@@ -231,6 +306,9 @@ def main():
                    *[Path(p) for p in work]]:
         folder.mkdir(parents=True, exist_ok=True)
     (home / 'data' / 'config' / 'config.json').write_text(json.dumps(config, indent=1) + '\n')
+    if agent_work:
+        Path(agent_work).mkdir(parents=True, exist_ok=True)
+        (Path(agent_work) / 'empty-mcp.json').write_text('{"mcpServers":{}}')
     for old in (home / 'data' / 'units').iterdir():
         old.unlink()
     for name, text in units.items():

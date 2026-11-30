@@ -145,12 +145,19 @@ class LevelCompiler:
                     if path and path not in entry['inputs']:
                         entry['inputs'].append(path)
             inputs, requires = self._inputs(room, entry['inputs'])
+            if room.get('entered_by') is not None:  # a script decides whether this room is entered
+                from .rooms_entered import compile_choice
+                compile_choice(self, room, requires)
+            if room.get('made_rooms') is not None:  # a pattern room: it reads the list under the slot's name
+                from .made_rooms import compile_pattern
+                inputs = compile_pattern(self, room, inputs)
             outputs = {p: storage_path(room['id'], p) for p in room['outputs']}
             entry.update(inputs=list(dict.fromkeys(inputs.values())), outputs=list(outputs.values()), scope_io={'inputs': inputs, 'outputs': outputs})
             self.nodes[room['id']] = {'kind': 'room', 'level_id': room.get('level_id'), 'requires': requires, 'entry': entry}
         order = ordered_nodes(self.nodes)
-        if len(order) > 256:
-            raise ValueError('This scoped run exceeds 256 steps including level exits.')
+        from .limits import steps as _steps
+        if len(order) > _steps():
+            raise ValueError(f'This scoped run exceeds {_steps()} steps including level exits.')
         indexes = {rid: index for index, rid in enumerate(order, 1)}
         entries = []
         for rid in order:
@@ -168,10 +175,22 @@ def compile_level_board(board, designer, *, starter_overrides=None):
     starter = {**deepcopy(board.get('starter_files') or {}), **(starter_overrides or {})}
     compiler = LevelCompiler(board, starter)
     rooms, order = compiler.prepare()
+    entered = getattr(compiler, 'entered', None)
+    if entered:
+        from .rooms_entered import draft_choices
+        entered = draft_choices(designer.service.config, entered, order)
+    made = getattr(compiler, 'made', None)
+    if made:
+        from .made_rooms import draft_patterns
+        made = draft_patterns(designer.service.config, made, order)
     draft = designer.compose_from_phases(f"DungeonBoard ({board['dungeon_id']}): scoped levels", rooms=rooms, starter_files=starter)
     draft['board_revision_id'] = board.get('revision_id')
     draft['board_room_map'] = {f'room_{i:02d}': rid for i, rid in enumerate(order, 1)}
     draft['board_level_map'] = {f'room_{i:02d}': {'level_id': compiler.nodes[rid]['level_id'], 'kind': compiler.nodes[rid]['kind']}
                                 for i, rid in enumerate(order, 1) if compiler.nodes[rid]['level_id']}
+    if made:
+        draft['made_patterns'] = made
+    if entered:
+        draft['room_choices'] = entered
     draft = designer.write(draft)
     return {'draft': draft, 'dungeon_id': board['dungeon_id'], 'room_order': order, 'requires_operator_checks': True}

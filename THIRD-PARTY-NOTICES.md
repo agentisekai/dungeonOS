@@ -117,6 +117,7 @@ It is used only by the privacy filter, to find names before anything leaves the 
 - **Archify**: see `modules/archify/CREDITS.md`.
 - **Craft-Anything**: see `modules/craft-anything/CREDITS.md`.
 - **Audit & Bookkeeping**: see `modules/audit-bookkeeping/CREDITS.md`.
+- **Legal Citation Check**: see `modules/legal-citation-check/CREDITS.md`.
 - **Accounting & Finance**: see `modules/accounting-and-finance/CREDITS.md`.
 - **Web Site Builder**: see `modules/web-site-builder/CREDITS.md`.
 - **To Tickets**: see `modules/to-tickets/CREDITS.md`.

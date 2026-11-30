@@ -84,6 +84,22 @@ def open_attempts(root, routes, within_seconds=3600, now=None):
     return found
 
 
+def pair_runs(waiting, attempts, within_seconds=60):
+    """Say which run each waiting room belongs to: the open attempt that was handed over at the same moment the
+    room started waiting (within a minute), each attempt used once. A run that died leaves an open attempt behind;
+    pairing oldest with oldest gave its job id to a live room, and an agent then left its own room alone as
+    "an older job" (found 30 Nov in a test with Codex). A room with no attempt that close gets no run."""
+    left = list(attempts)
+    for row in sorted(waiting, key=lambda w: float(w.get('waiting_seconds') or 0)):
+        age = float(row.get('waiting_seconds') or 0)
+        near = [a for a in left if abs(float(a['handed_seconds_ago']) - age) <= within_seconds]
+        if near:
+            best = min(near, key=lambda a: abs(float(a['handed_seconds_ago']) - age))
+            row['run'] = best
+            left.remove(best)
+    return waiting
+
+
 def _player2_routes(service):
     endpoint = _endpoint(service)
     return {name for name, route in (service.config.get('models') or {}).items()
@@ -94,11 +110,7 @@ def listed(service):
     got = _call(service, '/handed')
     waiting = list(got.get('handed') or [])
     attempts = open_attempts(service.root, _player2_routes(service))
-    # one waiting room and one open attempt: they are the same room. More than one: paired oldest with oldest.
-    attempts.sort(key=lambda a: -a['handed_seconds_ago'])
-    waiting.sort(key=lambda w: -float(w.get('waiting_seconds') or 0))
-    for row, attempt in zip(waiting, attempts):
-        row['run'] = attempt
+    pair_runs(waiting, attempts)
     return {'player2': got.get('player2'), 'session_answers': got.get('session_answers'), 'handed': waiting,
             'what_to_do': ('Nothing is waiting.' if not waiting else
                            'For each: room_handed_get, answer that one room with room_answer, then read the run. '
@@ -117,6 +129,12 @@ def one(service, question_id):
 
 
 def answer(service, payload):
+    if isinstance(payload, dict) and isinstance(payload.get('files'), str):
+        # a client that was given no shape for `files` sends the object as JSON text; that is still an answer
+        try:
+            payload = {**payload, 'files': json.loads(payload['files'])}
+        except ValueError:
+            pass
     if not isinstance(payload, dict) or not payload.get('question_id') or not isinstance(payload.get('files'), dict):
         raise ValueError('give question_id and files: {"<each file to write>": <its complete content>}')
     got = _call(service, '/answer', {'question_id': str(payload['question_id']), 'files': payload['files']})

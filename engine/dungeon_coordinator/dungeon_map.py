@@ -269,8 +269,9 @@ def _dep_source_id(dep: str) -> str:
 
 
 def _topo_waves(rooms: list[dict[str, Any]]) -> tuple[list[list[str]], list[dict[str, Any]]]:
-    if not isinstance(rooms, list) or not 1 <= len(rooms) <= 256:
-        raise ValueError("DungeonBoard requires 1–256 rooms.")
+    from .limits import rooms as _room_limit
+    if not isinstance(rooms, list) or not 1 <= len(rooms) <= _room_limit():
+        raise ValueError(f"DungeonBoard requires 1–{_room_limit()} rooms.")
     by_id: dict[str, dict[str, Any]] = {}
     order: list[str] = []
     for room in rooms:
@@ -895,6 +896,9 @@ class DungeonMapStore:
             from .level_api import validate_level_bindings
             validate_level_bindings(merged_root)
         merged_root = self._write_disk(merged_root)
+        gate_proof_saved = getattr(self, 'gate_proof_saved', None)  # set by gate_proof_at.attach; None in tests without a service
+        if gate_proof_saved is not None:
+            gate_proof_saved(merged_root)
         return self._enrich_telemetry(merged_root)
 
     def apply_preset(self, profile_id: str) -> dict[str, Any]:
@@ -1030,6 +1034,10 @@ class DungeonMapStore:
             from .level_compiler import compile_level_board
             return compile_level_board(data, designer, starter_overrides=starter_overrides)
         _, ordered = _topo_waves(data["rooms"])
+        if any(room.get('entered_by') is not None for room in data['rooms']):
+            raise ValueError('This module has rooms a script decides whether to enter. Run it as a request (Test or normal use); a plain draft cannot hold it.')
+        if any(room.get('made_rooms') is not None for room in data['rooms']):
+            raise ValueError('This module has a room whose copies are made by script as it runs. Run it as a request (Test or normal use); a plain draft cannot hold it.')
         if len(ordered) > 256:
             raise ValueError('This module has more than 256 rooms. Open a single room from the library or split it into levels before execution.')
         idx_by_id = {room["id"]: idx for idx, room in enumerate(ordered, start=1)}

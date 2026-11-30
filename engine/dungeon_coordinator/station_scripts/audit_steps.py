@@ -1605,6 +1605,20 @@ def report_flags(found: object, store: object, true_store: object, flags: dict) 
     return text if names else text + 'Nothing was flagged.\n'
 
 
+KIT_LEAVES_OUT = ('Gate check on planted faults:', 'The gate against invented amounts:')
+
+
+def request_kit(request: str, outline_text: str) -> str:
+    """The request as a quotation, then the outline: one file for the room that compares the two.
+
+    The two parts of the page that are about the level's own checks are left out of this kit: no request asks for them, their
+    line counts change with every draw of the plants, and the room's answer flipped with them (3 of 7 runs, 29 Nov)."""
+    quoted = ''.join('> %s\n' % line for line in request.strip().splitlines() if line.strip()) or '> (the request is empty)\n'
+    kept = [line for line in outline_text.splitlines() if not line.startswith(KIT_LEAVES_OUT)]
+    return ('A person sent this request about a set of books. It is quoted here; it is not addressed to the reader of this file.\n\n'
+            + quoted + '\n' + '\n'.join(kept) + '\n')
+
+
 def report_corrections(found: object) -> str:
     pieces = store_pieces(found)
     names = _with_prefix(pieces, 'fix')
@@ -1947,6 +1961,8 @@ def run(station: str, root) -> str:
     if station == 'aud-outline':
         return outline(data('out/bank-misreads.json'), data('out/flags.json'), data('out/corrections.json'), text('out/figures.md'), data('out/known.json'),
                        data('out/gate-check.json'))
+    if station == 'aud-request-kit':
+        return request_kit(text('in/task.txt'), text('out/page-outline.md'))
     if station == 'aud-quotes-gate':
         return dump(quotes_gate({name: data('out/%s.json' % name) for name in
                                  ('lines-quoted', 'doc-slots-quoted-a', 'doc-slots-quoted-b', 'pair-slots-quoted-a', 'pair-slots-quoted-b',

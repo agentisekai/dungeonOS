@@ -23,7 +23,11 @@ _CLIENT_KEY = re.compile(r'[A-Za-z0-9._:-]{1,160}')
 _SYMBOL = re.compile(r'\[[A-Z]+:\s*[A-Z]_\d{2,}\]')
 
 
-def _test_board(board, selected, mode):
+def _test_board(board, selected, mode, route=None):
+    if route is not None:
+        # a run enters only its route (route_scope.py); Test or normal use
+        from .route_scope import route_scope
+        return route_scope(board, route)
     if selected is None:
         return board
     if mode != 'test':
@@ -38,7 +42,7 @@ def _test_board(board, selected, mode):
 
 def _compile_request(service, board, record):
     from .level_compiler import compile_level_board
-    selected = deepcopy(_test_board(board, record.get('test_room_ids'), record['mode']))
+    selected = deepcopy(_test_board(board, record.get('test_room_ids'), record['mode'], record.get('route')))
     selected.setdefault('levels', [])
     return compile_level_board(selected, service.designer, starter_overrides=record['starter_files'])
 
@@ -74,8 +78,15 @@ class RequestIntake:
 
     def prepare(self, prompt, *, attachments=None, mode='use', reuse_request_id=None, test_room_ids=None,
                 attachment_bindings=None, board_id=None, board_revision_id=None, input_values=None,
-                privacy_mode=None, pathfinder=False, client_key=None):
+                privacy_mode=None, pathfinder=False, client_key=None, route=None):
         self._validate_prompt(prompt)
+        if route is not None:
+            if self.service.config.get('route_runs') is not True:
+                raise ValueError('Route runs are not switched on here (setting route_runs: true)')
+            if test_room_ids is not None:
+                raise ValueError('Give a route or a room test selection, not both')
+            from .route_scope import check_selection
+            check_selection(route)
         if client_key is not None:
             if not isinstance(client_key, str) or not _CLIENT_KEY.fullmatch(client_key):
                 raise ValueError('Client key must be 1-160 letters, digits, dot, dash, underscore or colon')
@@ -87,7 +98,7 @@ class RequestIntake:
         return self._prepare(prompt, attachments=attachments, mode=mode, reuse_request_id=reuse_request_id,
             test_room_ids=test_room_ids, attachment_bindings=attachment_bindings,
             board_id=board_id, board_revision_id=board_revision_id, input_values=input_values,
-            privacy_mode=privacy_mode, pathfinder=pathfinder, client_key=client_key)
+            privacy_mode=privacy_mode, pathfinder=pathfinder, client_key=client_key, route=route)
 
     @staticmethod
     def _validate_prompt(prompt):
@@ -98,7 +109,7 @@ class RequestIntake:
 
     def _prepare(self, prompt, *, attachments, mode, reuse_request_id, test_room_ids,
                  attachment_bindings, board_id, board_revision_id, input_values, privacy_mode, pathfinder,
-                 client_key=None):
+                 client_key=None, route=None):
         if mode not in ('use', 'test'):
             raise ValueError('Request mode must be use or test')
         attachments = attachments or []
@@ -111,7 +122,7 @@ class RequestIntake:
         if not isinstance(attachments, list) or len(attachments) > 12:
             raise ValueError('Attach at most 12 files')
         full_board = self.service.dungeon_map.load()
-        board = _test_board(full_board, test_room_ids, mode)
+        board = _test_board(full_board, test_room_ids, mode, route)
         bindings = self._attachment_bindings(full_board, board, attachments, attachment_bindings, previous,
                                              board_id, board_revision_id)
         prepared_attachments = self._prepare_attachments(attachments, board, bindings)
@@ -149,6 +160,7 @@ class RequestIntake:
                   'attachment_bindings': bindings, 'input_slots': sorted(slots), 'missing_inputs': missing,
                   'symbol_table': {}, 'blockers': blockers,
                   'test_room_ids': test_room_ids,
+                  **({'route': route, 'route_scope': board.get('route_scope')} if route is not None else {}),
                   'room_versions': {rid: info['version_id'] for rid, info in versions.items()},
                   'room_runtime_identities': {rid: info['runtime_identity'] for rid, info in versions.items()},
                   'normal_use_readiness': qualification,

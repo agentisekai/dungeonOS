@@ -26,13 +26,13 @@ case "$cmd" in
     done
     for unit in $(units); do sudo install -m 644 "$HOME_DIR/data/units/$unit" "/etc/systemd/system/$unit"; done
     # a link that is no longer in the settings goes away
-    for old in /etc/systemd/system/"$SERVICE"-model-link-*.service; do
+    for old in /etc/systemd/system/"$SERVICE"-model-link-*.service /etc/systemd/system/"$SERVICE"-agent-bridge.service; do
       [ -e "$old" ] || continue
       [ -e "$HOME_DIR/data/units/$(basename "$old")" ] || { sudo systemctl disable -q --now "$(basename "$old")" || true; sudo rm -f "$old"; }
     done
     sudo systemctl daemon-reload
     sudo systemctl enable -q "$SERVICE.service" "$SERVICE-cleanup.timer"
-    for unit in $(units); do case "$unit" in *-model-link-*) sudo systemctl enable -q --now "$unit";; esac; done
+    for unit in $(units); do case "$unit" in *-model-link-*) sudo systemctl enable -q --now "$unit";; *-agent-bridge.service) sudo systemctl enable -q "$unit"; sudo systemctl restart "$unit";; esac; done
     sudo systemctl start "$SERVICE-cleanup.timer"
     if systemctl is-active -q "$SERVICE"; then sudo systemctl restart "$SERVICE"; echo "settings applied; engine restarted"; fi;;
 
@@ -103,7 +103,15 @@ for machine in settings.get('machines') or []:
         row('model link', f"{machine['name']} ({machine.get('address')}): {state}")
 gpu = shutil.which('nvidia-smi') and subprocess.run(['nvidia-smi', '--query-gpu=name,memory.used,memory.total', '--format=csv,noheader'], capture_output=True, text=True).stdout.strip()
 row('graphics card', gpu or 'none visible')
-row('pathfinder', str(settings.get('pathfinder', 'on')) + ' (unfinished; ' + ('offered, starts on a yes' if settings.get('pathfinder_offer', True) else 'starts by itself') + ')')
+row('pathfinder', str(settings.get('pathfinder', 'on')) + ' (unfinished; ' + ('offered, starts on a yes' if settings.get('pathfinder_offer', True) else 'starts by itself') + '); planned by: ' + str(config.get('pathfinder_planner', 'rooms')))
+agent = settings.get('agent', 'none')
+if agent in ('claude-code', 'codex') and settings.get('agent_command'):
+    unit = f"{settings['service']}-agent-bridge"
+    state = subprocess.run(['systemctl', 'is-active', unit], capture_output=True, text=True).stdout.strip()
+    jobs = [what for what, on in (('plans', config.get('pathfinder_planner') == agent), ('scout', config.get('pathfinder_scout') == 'scout'), ('player 2 for a room refused twice', 'player2' in (config.get('models') or {}))) if on]
+    row('agent', f"{agent} ({settings['agent_command']}): " + (', '.join(jobs) or 'not used') + f"; bridge on port {settings.get('agent_bridge_port', 18470)}: {state or 'not installed'}")
+else:
+    row('agent', 'none (no signed-in Claude Code or Codex set): Pathfinder plans in rooms on the local model, and there is no player 2')
 report = home / 'data/modules-report.json'
 if report.is_file():
     for pack, m in json.loads(report.read_text()).get('modules', {}).items():
@@ -138,23 +146,71 @@ PY
     grep -qi microsoft /proc/version 2>/dev/null && echo "on Windows this file is inside Ubuntu; copy it out, for example: cp \"$OUT\" /mnt/c/Users/<you>/Documents/" || true;;
 
   connect)  # register the engine with Claude Code / Codex on this machine; no machine name is written anywhere
-    LAUNCH="$APP/bin/dungeonos-mcp"; DONE="$HOME_DIR/data/connected.txt"; : > "$DONE.new"
-    FULL=""; [ "${1:-}" = --full ] && FULL="--full"   # --full registers every engine tool instead of the seven
+    # options: --slim (seven tools, no skills, no rule), --no-rule (skills, but the rule is not put in front of every request)
+    LAUNCH="$APP/bin/dungeonos-mcp"; DONE="$HOME_DIR/data/connected.txt"; : > "$DONE.new"; PLUGIN="$APP/plugin"
+    FULL="--full"; RULE=1; SKILLS=1
+    for a in "$@"; do case "$a" in --slim) FULL=""; RULE=0; SKILLS=0;; --no-rule) RULE=0;; --full) FULL="--full";; esac; done
+    skills_into() {  # copy the plugin's skills into an agent's skills folder; a skill of the same name that is not ours is left alone
+      mkdir -p "$1"
+      for skill in "$PLUGIN"/skills/*/; do
+        name=$(basename "$skill"); dest="$1/$name"
+        if [ -e "$dest" ] && [ ! -f "$dest/.dungeonos-local" ]; then echo "  skill $name is already in $1 (not ours): left alone"; continue; fi
+        rm -rf "$dest"; cp -r "${skill%/}" "$dest"; : > "$dest/.dungeonos-local"; echo "skill:$dest" >> "$DONE.new"
+      done
+    }
+    rule_hook() {  # rule_hook <settings file> on|off : the rule in front of every request, as a UserPromptSubmit hook
+      "$PY" - "$1" "$PLUGIN/hooks/rule.txt" "$2" <<'PY'
+import json, shutil, sys
+from pathlib import Path
+path, rule, on = Path(sys.argv[1]), sys.argv[2], sys.argv[3] == 'on'
+if not path.is_file() and not on:
+    sys.exit(0)
+before = Path(str(path) + '.before-dungeonos')
+if path.is_file() and on and not before.exists():
+    shutil.copy2(path, before)
+doc = json.loads(path.read_text() or '{}') if path.is_file() else {}
+rows = [row for row in (doc.get('hooks') or {}).get('UserPromptSubmit', []) if 'dungeon-os-local rule' not in json.dumps(row)]
+if on:
+    rows.append({'hooks': [{'type': 'command', 'timeout': 5, 'statusMessage': 'dungeon-os-local rule', 'command': "cat '" + rule + "'"}]})
+if rows or 'UserPromptSubmit' in (doc.get('hooks') or {}):
+    doc.setdefault('hooks', {})['UserPromptSubmit'] = rows
+    if not rows:
+        del doc['hooks']['UserPromptSubmit']
+        if not doc['hooks']:
+            del doc['hooks']
+path.parent.mkdir(parents=True, exist_ok=True)
+path.write_text(json.dumps(doc, indent=2) + '\n')
+PY
+    }
     if command -v claude >/dev/null 2>&1; then
       claude mcp remove dungeon-os-local >/dev/null 2>&1 || true
-      claude mcp add --scope user dungeon-os-local -- "$LAUNCH" $FULL >/dev/null && { echo "Claude Code: registered as dungeon-os-local"; echo claude >> "$DONE.new"; }
+      claude mcp add --scope user dungeon-os-local -- "$LAUNCH" $FULL >/dev/null && { echo "Claude Code: tools registered as dungeon-os-local"; echo claude >> "$DONE.new"; }
+      if [ "$SKILLS" = 1 ]; then skills_into "$HOME/.claude/skills"; echo "Claude Code: skills dungeon-pathfinder, dungeon-os and dungeon-run are in $HOME/.claude/skills"; fi
+      if [ "$RULE" = 1 ]; then
+        rule_hook "$HOME/.claude/settings.json" on; echo "rule:$HOME/.claude/settings.json" >> "$DONE.new"
+        echo "Claude Code: the rule is in front of every request now (the dungeon does the work, a local model tries first, the agent is player 2)."
+        echo "             To take the rule off again: $HOME_DIR/dungeonos connect --no-rule"
+      else rule_hook "$HOME/.claude/settings.json" off; fi
     fi
     if command -v codex >/dev/null 2>&1 || [ -f "$HOME/.codex/config.toml" ]; then
       CFG="$HOME/.codex/config.toml"; mkdir -p "$HOME/.codex"; touch "$CFG"
       if ! grep -q '^\[mcp_servers.dungeon-os-local\]' "$CFG"; then
         cp "$CFG" "$CFG.before-dungeonos"
         printf '\n[mcp_servers.dungeon-os-local]\ncommand = "%s"\nargs = [%s]\n' "$LAUNCH" "${FULL:+\"--full\"}" >> "$CFG"
+      elif [ -n "$FULL" ] && ! grep -A2 '^\[mcp_servers.dungeon-os-local\]' "$CFG" | grep -q -- '--full'; then
+        "$PY" - "$CFG" <<'PY'
+import re, sys
+path = sys.argv[1]; text = open(path).read()
+open(path, 'w').write(re.sub(r'(\[mcp_servers\.dungeon-os-local\]\ncommand = "[^"\n]*"\nargs = )\[\]', r'\1["--full"]', text))
+PY
       fi
-      echo "Codex: registered as dungeon-os-local (backup: $CFG.before-dungeonos)"; echo codex >> "$DONE.new"
+      echo "Codex: tools registered as dungeon-os-local (backup: $CFG.before-dungeonos)"; echo codex >> "$DONE.new"
+      if [ "$SKILLS" = 1 ]; then skills_into "$HOME/.codex/skills"; echo "Codex: the skills are in $HOME/.codex/skills. The rule is NOT enforced in Codex: ask it to use the dungeon-pathfinder skill."; fi
     fi
     mv "$DONE.new" "$DONE"
     [ -s "$DONE" ] || echo "neither Claude Code nor Codex was found on this machine"
-    echo "to register it by hand, the command is:  $LAUNCH   (seven tools; add --full for every engine tool; it talks to the engine on this machine)"
+    echo "to register it by hand, the command is:  $LAUNCH --full   (every engine tool, which the skills use; without --full: seven tools). It talks to the engine on this machine."
+    echo "the skills and the rule are files in $PLUGIN (skills/, hooks/rule.txt)"
     grep -qi microsoft /proc/version 2>/dev/null && echo "from Windows:  wsl.exe -d ${WSL_DISTRO_NAME:-<this Ubuntu>} -- $LAUNCH" || true;;
 
   uninstall)  # options: --yes (no questions), --no-export, --keep-data
@@ -172,6 +228,24 @@ PY
     sudo systemctl daemon-reload
     if [ -f "$HOME_DIR/data/connected.txt" ]; then
       grep -qx claude "$HOME_DIR/data/connected.txt" && claude mcp remove dungeon-os-local >/dev/null 2>&1 || true
+      # the skills this install copied (each carries its own mark) and the rule it put in front of every request
+      grep '^skill:' "$HOME_DIR/data/connected.txt" | cut -d: -f2- | while read -r dest; do [ -f "$dest/.dungeonos-local" ] && rm -rf "$dest"; done || true
+      grep '^rule:' "$HOME_DIR/data/connected.txt" | cut -d: -f2- | while read -r file; do
+        [ -f "$file" ] && "$PY" - "$file" <<'PY' || true
+import json, sys
+from pathlib import Path
+path = Path(sys.argv[1]); doc = json.loads(path.read_text() or '{}')
+rows = [row for row in (doc.get('hooks') or {}).get('UserPromptSubmit', []) if 'dungeon-os-local rule' not in json.dumps(row)]
+if 'UserPromptSubmit' in (doc.get('hooks') or {}):
+    if rows:
+        doc['hooks']['UserPromptSubmit'] = rows
+    else:
+        del doc['hooks']['UserPromptSubmit']
+        if not doc['hooks']:
+            del doc['hooks']
+    path.write_text(json.dumps(doc, indent=2) + '\n')
+PY
+      done || true
       if grep -qx codex "$HOME_DIR/data/connected.txt" && [ -f "$HOME/.codex/config.toml" ]; then
         "$PY" - "$HOME/.codex/config.toml" <<'PY'
 import re, sys
@@ -181,6 +255,7 @@ PY
       fi
     fi
     sudo docker rmi -f "dungeonos-room:$(cat "$APP/VERSION")" >/dev/null 2>&1 || true
+    AGENT_WORK=$(get agent_work "")
     if [ "$KEEP" = 0 ]; then
       dropdb --if-exists "$DATABASE" 2>/dev/null || sudo -u postgres dropdb -p "$PGPORT" --if-exists "$DATABASE" || true
       # the engine seals finished rooms read-only; give the owner the right to delete them first
@@ -191,7 +266,8 @@ PY
       echo "DungeonOS is removed; your data stays in $HOME_DIR/data, settings.json and the database $DATABASE."
     fi
     echo "Left in place on purpose: PostgreSQL, Docker, Ollama and its models, the python:3.12-slim base image, work folders outside $HOME_DIR."
-    echo "To remove those too: sudo apt-get remove postgresql docker.io ; ollama rm <model> ; sudo docker rmi python:3.12-slim";;
+    echo "To remove those too: sudo apt-get remove postgresql docker.io ; ollama rm <model> ; sudo docker rmi python:3.12-slim"
+    [ -z "$AGENT_WORK" ] || [ ! -d "$AGENT_WORK" ] || echo "Also left: $AGENT_WORK (the empty folder the agent program was started in; another install may share it)";;
 
   *) echo 'usage: dungeonos run "<request>" [--file PATH ...] [--plan-only] [--module ID] | run --read <id> | modules --list | connect [--full]'; echo "       dungeonos start | stop | restart | status | open | logs [n] | apply | modules [--no-test|--only <pack>|--again] | check | cleanup [--dry-run] | export [file] | connect | uninstall [--yes|--no-export|--keep-data] | version"; exit 2;;
 esac

@@ -213,6 +213,12 @@ def _get_prefix_response(path: str, service) -> tuple[int, object, str] | None:
             return 200, handed_one(service, path.removeprefix('/api/rooms/handed/')), 'application/json'
         except (ValueError, OSError, KeyError) as exc:
             return 404, {'error': str(exc)[:500]}, 'application/json'
+    if path.startswith('/api/one-dungeon/runs/'):
+        try:
+            from .one_dungeon import get_run
+            return 200, get_run(service, path.removeprefix('/api/one-dungeon/runs/')), 'application/json'
+        except (ValueError, OSError, KeyError) as exc:
+            return 404, {'error': str(exc)[:500]}, 'application/json'
     if path.startswith('/api/pathfinder/runs/'):
         rid = path.removeprefix('/api/pathfinder/runs/')
         try:
@@ -271,12 +277,15 @@ def _build_get_actions(service):
         '/api/retrievals': lambda: service.conversions.retrieval_summary(),
         '/api/grill/modules': lambda: service.grills.chat_modules(),
         '/api/pathfinder/runs': lambda: service.pathfinder.list_runs(),
+        '/api/one-dungeon': lambda: __import__('dungeon_coordinator.one_dungeon', fromlist=['summary']).summary(service),
+        '/api/one-dungeon/routes': lambda: {'routes': __import__('dungeon_coordinator.one_dungeon', fromlist=['kept_routes']).kept_routes(service)},
         '/api/rooms/handed': lambda: __import__('dungeon_coordinator.handed_rooms', fromlist=['listed']).listed(service),
         '/api/pathfinder/menu': lambda: __import__('dungeon_coordinator.scout_run', fromlist=['menu_summary']).menu_summary(service),
         '/api/web/graph': lambda: build_decision_web(service),
         '/api/web/telemetry': lambda: service.conversions.path_telemetry_summary(),
         '/api/dungeon-map': lambda: service.dungeon_map.load(),
         '/api/room-reports/status': lambda: room_report_status(service),
+        '/api/gate-proofs': lambda: __import__(__package__ + '.gate_proof_at', fromlist=['status']).status(service),
         '/api/lock-library': lambda: __import__(__package__ + '.lock_library', fromlist=['versions']).versions(service.root),
         '/api/dungeon-map/boards': lambda: service.dungeon_map.list_boards(),
         '/api/status': lambda: service.status(),
@@ -328,6 +337,7 @@ def _build_post_actions(service):
         ),
         '/api/prompt/route': lambda p: route_prompt(service, p.get('prompt', ''), mode=p.get('mode', 'auto')),
         '/api/parts/change': lambda p: change_part(service, **p),
+        '/api/gate-proofs/prove': lambda p: __import__(__package__ + '.gate_proof_at', fromlist=['http_prove']).http_prove(service, p),
         '/api/parts/candidates': lambda p: part_candidates(service, **p),
         '/api/levels/add': lambda p: add_module_level(service.dungeon_map, service.module_library, **p),
         '/api/levels/bind-entry': lambda p: bind_entry(service.dungeon_map, **p),
@@ -337,7 +347,9 @@ def _build_post_actions(service):
         '/api/doctors/answer': lambda p: service.doctors.answer(**p),
         '/api/doctors/run': lambda p: service.doctors.run(**p),
         '/api/doctors/repair': lambda p: service.doctors.repair(**p),
-        '/api/requests/prepare': lambda p: service.requests.prepare(p.get('prompt', ''), attachments=p.get('attachments'), mode=p.get('mode', 'use'), reuse_request_id=p.get('reuse_request_id'), test_room_ids=p.get('test_room_ids'), attachment_bindings=p.get('attachment_bindings'), board_id=p.get('board_id'), board_revision_id=p.get('board_revision_id'), input_values=p.get('input_values'), privacy_mode=p.get('privacy_mode'), pathfinder=p.get('pathfinder', False)),
+        '/api/requests/prepare': lambda p: service.requests.prepare(p.get('prompt', ''), attachments=p.get('attachments'), mode=p.get('mode', 'use'), reuse_request_id=p.get('reuse_request_id'), test_room_ids=p.get('test_room_ids'), attachment_bindings=p.get('attachment_bindings'), board_id=p.get('board_id'), board_revision_id=p.get('board_revision_id'), input_values=p.get('input_values'), privacy_mode=p.get('privacy_mode'), pathfinder=p.get('pathfinder', False), **({'route': p['route']} if p.get('route') is not None else {})),
+        '/api/one-dungeon/run': lambda p: __import__('dungeon_coordinator.one_dungeon', fromlist=['start_run']).start_run(service, p),
+        '/api/one-dungeon/build': lambda p: __import__('dungeon_coordinator.one_dungeon', fromlist=['build']).build(service, only=p.get('only'), which=p.get('modules')),
         '/api/room-tester/inspect': lambda p: inspect_room_test(service, **p),
         '/api/pieces/find': lambda p: find_contract_pieces(service, **p),
         **{'/api/module-builder/' + operation: (lambda p, op=operation: service.doctors.build_interview(op, **p))

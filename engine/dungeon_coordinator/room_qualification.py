@@ -117,6 +117,10 @@ def capture_room_versions(service, board):
                     behavior['inputs'].append(path)
         behavior['effective_mission'] = room_readiness(room)['mission']
         behavior['effective_purpose'] = room.get('purpose') or room.get('label') or room['id']
+        if room.get('entered_by') is not None:  # which script decides its entry is part of what was tested
+            behavior['entered_by'] = deepcopy(room['entered_by'])
+        if room.get('made_rooms') is not None:  # a pattern room: what it makes rooms from is part of what was tested
+            behavior['made_rooms'] = deepcopy(room['made_rooms'])
         payload = {'schema': 'room-smoke-version-v1', 'behavior': behavior,
                    'runtime_identity': runtime}
         versions[room['id']] = {'version_id': _digest(payload), 'runtime_identity': runtime,
@@ -156,7 +160,10 @@ def mint_request_permit(service, record, draft):
     board = service.dungeon_map.load()
     if (board['dungeon_id'], board.get('revision_id')) != (record['board_id'], record.get('board_revision_id')):
         raise ValueError('The source board changed before smoke-qualified admission')
-    if record.get('test_room_ids') is not None:
+    if record.get('route') is not None:
+        from .route_scope import route_scope
+        board = route_scope(board, record['route'])
+    elif record.get('test_room_ids') is not None:
         from .room_tester import test_scope
         board = test_scope(board, record['test_room_ids'])
     versions = capture_room_versions(service, board)
@@ -322,6 +329,13 @@ def _validate_worker_source(service, context, metadata):
         if not _same(admission.get(field) or ({} if field.endswith('_map') else None), context.get(field)):
             raise ValueError('Queued source-room attribution changed')
     board = _bound_source_board(service, context)
+    try:
+        route = service.requests.get(context.get('request_id')).get('route')
+    except (ValueError, OSError, KeyError, TypeError):
+        route = None
+    if route is not None:
+        from .route_scope import route_scope
+        board = route_scope(board, route)   # the rooms this run enters, with its doors
     current = capture_room_versions(service, board)
     with _REPORT_MEMO:
         _validate_worker_rooms(service, context, current)
@@ -393,7 +407,11 @@ def _gate_events(service, job, cards, context):
     for event in events:
         if event.get('event') == 'gate_completed' and type(event.get('exit_code')) is int and event['exit_code'] == 0:
             gates[event['room_id']] = event
+    not_entered = {event.get('room_id') for event in events if event.get('event') == 'room_not_entered'}
+    gates['#not_entered'] = not_entered  # no answer, no gate: no report is written for these rooms
     for card in cards:
+        if card.room_id in not_entered and card.room_id not in gates:
+            continue
         gate = gates.get(card.room_id)
         runtime = (context.get('card_runtime_identities') or {}).get(card.room_id)
         if gate is None or not _complete_runtime(runtime):
@@ -415,6 +433,8 @@ def _report_rows(record, job, context, cards, gates, events_hash, delivered):
         rid = mapped.get(card.room_id)
         if rid not in context['room_versions']:
             continue
+        if card.room_id in gates.get('#not_entered', ()) and card.room_id not in gates:
+            continue  # not entered in this Test: it stays untested
         gate = gates[card.room_id]
         runtime = context['room_runtime_identities'].get(rid)
         if not _complete_runtime(runtime) or not _same(runtime, gate['runtime_identity_before']):
@@ -436,7 +456,8 @@ def _report_rows(record, job, context, cards, gates, events_hash, delivered):
                 'gate_hashes': deepcopy(gate['gate_hashes']), 'gate_exit_code': 0,
                 'receipt_stream_sha256': events_hash, 'limitations': list(_LIMITATIONS)}
         reports.append({**body, 'report_id': _digest(body)})
-    if {row['room_id'] for row in reports} != set(context['room_versions']) or len(reports) != len(context['room_versions']):
+    untested = {mapped.get(card_id) for card_id in gates.get('#not_entered', ()) if card_id not in gates}
+    if {row['room_id'] for row in reports} != set(context['room_versions']) - untested or len(reports) != len(set(context['room_versions']) - untested):
         raise ValueError('Smoke reports do not cover each admitted source room exactly once')
     return reports
 

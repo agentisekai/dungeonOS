@@ -321,6 +321,8 @@ def _level_store(step, runner, job_id, *args):
             return
     elif job_id not in runner.__dict__.get('_level_stores', ()):
         return
+    if step in ('handed', 'gated') and _made_rooms('inside', runner):
+        return  # a made room: the shadow store has no cell for it
     try:
         from . import level_store_shadow
         getattr(level_store_shadow, step)(runner, job_id, *args)
@@ -354,6 +356,32 @@ def _unobstructed(step, runner, job, *args):
         return None
     from . import unobstructed
     return getattr(unobstructed, step)(runner, job, *args)
+
+
+def _made_rooms(step, runner, *args):
+    """Rooms made by script as a level runs (setting made_rooms; a job with no pattern room: nothing here
+    runs). See made_rooms.py."""
+    if step == 'begin':
+        if not ((args[0].payload.get('metadata') or {}).get('admission') or {}).get('made_patterns'):
+            runner.__dict__.get('_made_rooms', {}).pop(args[0].job_id, None)
+            return None
+    elif not runner.__dict__.get('_made_rooms'):
+        return None
+    from . import made_rooms
+    return getattr(made_rooms, step)(runner, *args)
+
+
+def _rooms_entered(step, runner, job, *args):
+    """Answers choose which rooms are entered (setting rooms_entered_by_script; a job with no chosen room:
+    nothing here runs). See rooms_entered.py."""
+    if step == 'begin':
+        if not ((job.payload.get('metadata') or {}).get('admission') or {}).get('room_choices'):
+            runner.__dict__.get('_rooms_entered', {}).pop(job.job_id, None)
+            return None
+    elif not runner.__dict__.get('_rooms_entered'):
+        return None
+    from . import rooms_entered
+    return getattr(rooms_entered, step)(runner, job, *args)
 
 
 class ModelRoomRunner:
@@ -399,6 +427,7 @@ class ModelRoomRunner:
             return {'state': 'UNAVAILABLE', 'reason': str(error)[:300]}
 
     def log(self, job_id, event):
+        event = _made_rooms('tag', self, job_id, event) or event
         path = self.root / 'jobs' / job_id / 'events.jsonl'
         path.parent.mkdir(parents=True, exist_ok=True)
         with path.open('a') as handle:
@@ -472,6 +501,12 @@ class ModelRoomRunner:
 
         _level_store('begin', self, job.job_id, job, cards)
         _script_gates('begin', self, job, cards, modes, stations, expected_stations)
+        made = _made_rooms('begin', self, job, cards, modes, stations, routes, roles, expected_stations, board_room_map)
+        if made is not None:
+            execute = made.wrap(execute)
+        chosen = _rooms_entered('begin', self, job, cards)
+        if chosen is not None:
+            execute = chosen.wrap(execute)
         unobstructed = _unobstructed('begin', self, job, cards, modes, stations, routes, roles, done)
         if unobstructed is not None:
             done, execute = unobstructed.done, unobstructed.wrap(execute)
@@ -482,6 +517,8 @@ class ModelRoomRunner:
                                          **(_unobstructed('dispatch', self, job) or {}))
         finally:
             _level_store('finish', self, job.job_id)
+            _rooms_entered('finish', self, job)
+            _made_rooms('finish', self, job)
         attested = AttestedReport(report, self.fingerprints(cards, report.results))
         return _unobstructed('report', self, job, cards, attested) or attested
 
@@ -805,6 +842,7 @@ class ModelRoomRunner:
     def _run_attempt(self, job_id, card, alias, role, expected_guards, *, mode='model', station_id=None, expected_stations=None, retry_feedback='', expected_runtime=None):
         workspace = Path(card.workspace_root).resolve()
         scope_io = read_scope_io(card, expected_guards)
+        scope_io = _made_rooms('scope', self, job_id, card, scope_io) or scope_io  # a made room: its own slot, its own place
         attempt = self.root / 'jobs' / job_id / card.room_id / uuid.uuid4().hex
         runtime_before = self._observe_runtime(alias, role, mode, station_id)
         if expected_runtime is not None and runtime_before != expected_runtime:

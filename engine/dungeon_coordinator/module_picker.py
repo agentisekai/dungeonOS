@@ -390,6 +390,8 @@ def cards(service):
         except (OSError, ValueError):
             continue
         card = kept[1]
+        if path.stem == str(_setting(service, 'one_dungeon_id') or 'one_dungeon'):
+            continue  # the standing dungeon holds every module as a level; it is not itself a module to offer
         if card['label'] in tool_names or card['label'].startswith('Script · ') or not card['rooms']:
             continue  # a builder tool works on dungeons, not on the owner's request
         if card['kind'] == 'kept path' and not kept_paths:

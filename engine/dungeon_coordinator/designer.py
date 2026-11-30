@@ -191,8 +191,9 @@ def _normalize_room(index, raw, config, library, *, require_checks, phase_bridge
 
 
 def normalize_rooms(rooms, config, library, *, require_checks=False, phase_bridge=None, starter_files=None):
-    if not isinstance(rooms, list) or not 1 <= len(rooms) <= 256:
-        raise ValueError('A draft needs 1–256 scoped rooms')
+    from .limits import steps as _steps
+    if not isinstance(rooms, list) or not 1 <= len(rooms) <= _steps():
+        raise ValueError(f'A draft needs 1–{_steps()} scoped rooms')
     result, used = [], set()
     for index, raw in enumerate(rooms, 1):
         result.append(_normalize_room(
@@ -407,7 +408,7 @@ class DungeonDesigner:
                 phase_bridge=getattr(self.service, 'phases', None),
                 starter_files=files,
             )
-            return self.write({
+            saved = self.write({
                 **old,
                 'goal': goal,
                 'input_text': text,
@@ -418,6 +419,9 @@ class DungeonDesigner:
                 'state': 'DRAFT',
                 'gate_proofs': [],
             })
+            from . import gate_proof_at
+            gate_proof_at.draft_saved(self.service, saved)
+            return saved
 
     def _materialize(self, draft):
         validate_file_output_capability(draft['rooms'])
@@ -549,6 +553,9 @@ class DungeonDesigner:
         return digest.digest()
 
     def _prove(self, workspace, room, shared=None):
+        from . import gate_proof_at
+        if gate_proof_at.mode(self.service.config) == 'build':
+            return gate_proof_at.check_at_run(self, workspace, room, shared)
         if self.service.config.get('gate_proof_cache', True) is False:
             return self._prove_now(workspace, room)
         key = self._proof_key(workspace, room, shared)
@@ -675,7 +682,10 @@ class DungeonDesigner:
             workspace, paths, references, phase_references = self._materialize(draft)
             side_by_side = self.service.config.get('wave_workers', 1)
             side_by_side = side_by_side if type(side_by_side) is int and 1 <= side_by_side <= 16 else 1
-            if side_by_side > 1 and len(draft['rooms']) > 1:
+            from . import gate_proof_at
+            if gate_proof_at.mode(self.service.config) == 'build':
+                proofs = gate_proof_at.admission_proofs(self, workspace, draft['rooms'], self._prove, draft.get('board_room_map'))
+            elif side_by_side > 1 and len(draft['rooms']) > 1:
                 from concurrent.futures import ThreadPoolExecutor
                 shared_key = self._proof_shared(workspace)  # read once, before the threads start
                 with ThreadPoolExecutor(max_workers=side_by_side) as pool:
@@ -704,8 +714,11 @@ class DungeonDesigner:
                     'room_references': references,
                     'room_phase_references': phase_references,
                     'gate_proofs': proofs,
+                    **({'gate_proof_at': gate_proof_at.summary(proofs)} if gate_proof_at.mode(self.service.config) == 'build' else {}),
                     'board_room_map': draft.get('board_room_map') or {},
                     'board_level_map': draft.get('board_level_map') or {},
+                    **({'room_choices': draft['room_choices']} if draft.get('room_choices') else {}),
+                    **({'made_patterns': draft['made_patterns']} if draft.get('made_patterns') else {}),
                 },
             )
             draft.pop('review_digest', None)
