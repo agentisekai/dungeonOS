@@ -28,7 +28,7 @@ an Apple silicon Mac, with [Ollama](https://ollama.com) and a model (tested with
 - **The command line** does the same without an agent: `dungeonos run "<request>" --file <material>`. Pathfinder picks
   the route through the installed modules, the local model answers in the rooms, every gate decides, and the result
   comes back, or a plain report of the room that stopped it.
-- **A job as a Python program** (new, off until you set `python_programs: true`). A job is an ordinary Python file.
+- **A level as a Python program** (new, off until you set `python_programs: true`). A level is an ordinary Python file.
   `@room` is a typed call to the model, `@transform` a typed call to a script, and plain `if` and `for` decide what
   runs next. A refused room comes back as a value, not a crash. With `python_programs_open_run: true` the program is
   admitted once and every call feeds its rooms into one run: one job, one database, one ledger. Every room still gets
