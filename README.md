@@ -28,6 +28,32 @@ an Apple silicon Mac, with [Ollama](https://ollama.com) and a model (tested with
 - **The command line** does the same without an agent: `dungeonos run "<request>" --file <material>`. Pathfinder picks
   the route through the installed modules, the local model answers in the rooms, every gate decides, and the result
   comes back, or a plain report of the room that stopped it.
+- **A job as a Python program** (new, off until you set `python_programs: true`). A job is an ordinary Python file.
+  `@room` is a typed call to the model, `@transform` a typed call to a script, and plain `if` and `for` decide what
+  runs next. A refused room comes back as a value, not a crash. With `python_programs_open_run: true` the program is
+  admitted once and every call feeds its rooms into one run: one job, one database, one ledger. Every room still gets
+  its own sandbox, its own gate and its fingerprints.
+
+  ```python
+  from dataclasses import dataclass
+  from dungeon import room, lock
+
+  @dataclass(frozen=True)
+  class OneLine:  line: str
+  @dataclass(frozen=True)
+  class Verdict:  kind: str
+
+  @room('number_or_not', OneLine, Verdict,
+        gate=[lock('json_one_of', {'key': 'kind', 'allowed': ['number', 'no-number']}, path='out/answer.json')])
+  def number_or_not(one):
+      """in/input.json has one key "line" holding one sentence. Does it state a number?
+      Write out/answer.json: {"kind": "number"} or {"kind": "no-number"}."""
+
+  answers = number_or_not.map([OneLine(text) for text in lines])     # a wave: independent rooms, side by side
+  ```
+
+  Measured on one machine with one small model (30 November 2026): a 112-room module run from a program cleared all
+  112 rooms in 77 to 87 s, as one engine run. This is a test run, not yet normal use.
 
 Which model answers, which model or agent plans, and whether anything may leave your machine are settings. How to
 install, what setup fetches, the settings, and how to remove it: [docs/INSTALL.md](docs/INSTALL.md).
