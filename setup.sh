@@ -33,7 +33,7 @@ PORT=8090; MODEL_SERVER=http://127.0.0.1:11434; MODEL=gpt-oss:20b; WORK=; PATHFI
 SERVICE=dungeonos; DATABASE=dungeonos; YES=0; TESTS=1; MODEL_DOWNLOAD=ask; CONNECT=ask; DOCKER_NO_NETWORK=0; PORT_GIVEN=0
 MODEL_GIVEN=0; INSTALL_OLLAMA=0; MODEL_LINK=; STANDING=
 # "low" thinking for a model that has a thinking mode, none for one that has not (Ollama refuses the setting otherwise)
-think_for() { curl -fsS -m 8 "$MODEL_SERVER/api/show" -d "{\"model\": \"$MODEL\"}" 2>/dev/null | grep -q '"thinking"' && echo low || echo ""; }
+think_for() { curl -fsS -m 8 "$MODEL_SERVER/api/show" -d "{\"model\": \"$MODEL\"}" 2>/dev/null | grep -o '"capabilities": *\[[^]]*\]' | grep -q '"thinking"' && echo low || echo ""; }
 model_size() { [ "$1" = gpt-oss:20b ] && echo "13.8 GB" || echo "Ollama shows the size as it fetches"; }
 while [ $# -gt 0 ]; do
   case "$1" in
