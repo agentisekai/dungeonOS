@@ -32,8 +32,8 @@ PLAN_SCHEMA = {'type':'object','properties':{'rooms':{'type':'array','minItems':
 def normalize_starter_files(starter_files, input_text=''):
     if starter_files is None:
         return {'in/task.txt': input_text}
-    if not isinstance(starter_files, dict) or not 1 <= len(starter_files) <= 8:
-        raise ValueError('Starter files must be a JSON object with 1–8 entries')
+    if not isinstance(starter_files, dict) or not 1 <= len(starter_files) <= 72:
+        raise ValueError('Starter files must be a JSON object with 1–72 entries')
     normalized = {}
     seen = set()
     total_bytes = 0
@@ -423,21 +423,23 @@ class DungeonDesigner:
             gate_proof_at.draft_saved(self.service, saved)
             return saved
 
-    def _materialize(self, draft):
+    def _materialize(self, draft, *, into=None, only=None):
+        # into, only: an open run (open_run.py) writes more rooms into its own workspace; draft['rooms'] is then every
+        # room of the run so far, `only` the new ones, and the starter files they read are already in place.
         validate_file_output_capability(draft['rooms'])
-        workspace = self.root / 'workspaces' / uuid.uuid4().hex
-        (workspace / 'in').mkdir(parents=True)
-        (workspace / 'guards').mkdir()
-        (workspace / 'sealed_eval').mkdir()
+        workspace = Path(into) if into is not None else self.root / 'workspaces' / uuid.uuid4().hex
+        for folder in ('in', 'guards', 'sealed_eval'):
+            (workspace / folder).mkdir(parents=True, exist_ok=into is not None)
         starter_files = draft.get('starter_files') or {'in/task.txt': draft.get('input_text', '')}
-        starter_files = normalize_starter_files(starter_files, input_text=draft.get('input_text', ''))
-        for rel, content in starter_files.items():
+        if into is None:
+            starter_files = normalize_starter_files(starter_files, input_text=draft.get('input_text', ''))
+        for rel, content in ({} if into is not None else starter_files).items():
             dest = workspace / rel
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_text(content, encoding='utf-8')
         paths, references, phase_references = [], {}, {}
         phases = getattr(self.service, 'phases', None)
-        for room in draft['rooms']:
+        for room in (draft['rooms'] if only is None else only):
             if room.get('inputs'):
                 inputs = list(room['inputs'])
                 allowed_upstream = set()

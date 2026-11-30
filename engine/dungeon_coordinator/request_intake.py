@@ -119,8 +119,10 @@ class RequestIntake:
                                       default=default_privacy_mode(self.service.config, self.service.dungeon_map.load()))
         if reuse_request_id:
             attachments = self._reuse_attachments(reuse_request_id, attachments)
-        if not isinstance(attachments, list) or len(attachments) > 12:
-            raise ValueError('Attach at most 12 files')
+        most = self.service.config.get('request_attachments', 12)
+        most = most if type(most) is int and 12 <= most <= 256 else 12
+        if not isinstance(attachments, list) or len(attachments) > most:
+            raise ValueError(f'Attach at most {most} files')
         full_board = self.service.dungeon_map.load()
         board = _test_board(full_board, test_room_ids, mode, route)
         bindings = self._attachment_bindings(full_board, board, attachments, attachment_bindings, previous,
@@ -202,7 +204,7 @@ class RequestIntake:
     @staticmethod
     def _attachment_bindings(full_board, board, attachments, bindings, previous, board_id, revision):
         bindings = RequestIntake._binding_context(full_board, bindings, previous, board_id, revision)
-        if not isinstance(bindings, dict) or len(bindings) > 12:
+        if not isinstance(bindings, dict) or len(bindings) > max(12, len(attachments)):
             raise ValueError('Attachment bindings must map up to 12 file names to declared input paths')
         names = {attachment.get('name') for attachment in attachments if isinstance(attachment, dict)
                  and isinstance(attachment.get('name'), str)}

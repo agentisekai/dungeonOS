@@ -189,6 +189,11 @@ def _get_prefix_response(path: str, service) -> tuple[int, object, str] | None:
             return 200, service.owl_runners.get(rest), 'application/json'
         except (ValueError, OSError) as exc:
             return 404, {'error': str(exc)[:500]}, 'application/json'
+    if path.startswith('/api/programs/runs/'):
+        try:
+            return 200, __import__('dungeon_coordinator.program_runs', fromlist=['start']).get(service, path.removeprefix('/api/programs/runs/')), 'application/json'
+        except (OSError, ValueError, KeyError) as exc:
+            return 404, {'error': str(exc)[:300]}, 'application/json'
     if path.startswith('/api/jobs/'):
         return _job_response(service, path.removeprefix('/api/jobs/'))
     if path.startswith('/api/dungeon-map/room/'):
@@ -293,6 +298,7 @@ def _build_get_actions(service):
         '/api/model-connections': lambda: model_connections(service.config),
         '/api/run-privacy': lambda: run_privacy_status(service.config, service.dungeon_map.load()),
         '/api/jobs': lambda: {'jobs': _recent_jobs(service)},
+        '/api/programs/runs': lambda: __import__('dungeon_coordinator.program_runs', fromlist=['start']).listed(service),
     }
 
 
@@ -367,6 +373,8 @@ def _build_post_actions(service):
         '/api/room-workshop/coach': lambda p: coach_interview(service, **p),
         '/api/room-workshop/interpret': lambda p: service.doctors.interpret_source(p['session_id'], revision=p['revision'], goal=p.get('goal', '')),
         '/api/requests/run': lambda p: _requests_run(service, p),
+        '/api/programs/run': lambda p: __import__('dungeon_coordinator.program_runs', fromlist=['start']).start(service, p),
+        '/api/programs/call': lambda p: __import__('dungeon_coordinator.program_runs', fromlist=['start']).call(service, p),
         '/api/requests/scout': lambda p: service.requests.run_scout(**p),
         '/api/pathfinder/andon/preview': lambda p: preview_andon(service, p),
         '/api/pathfinder/andon/request': lambda p: request_andon(service, p),
@@ -511,7 +519,7 @@ def handler_for(service):
             try:
                 length = int(self.headers.get('Content-Length', '0'))
                 request_path = urlparse(self.path).path
-                limit = 4 * 1024 * 1024 if request_path in ('/api/chat-door/run', '/api/requests/prepare', '/api/dungeon-map', '/api/dungeon-map/compile', '/api/dungeon-map/layout', '/api/dungeon-map/fork') else 65536
+                limit = 4 * 1024 * 1024 if request_path in ('/api/chat-door/run', '/api/requests/prepare', '/api/dungeon-map', '/api/dungeon-map/compile', '/api/dungeon-map/layout', '/api/dungeon-map/fork', '/api/programs/run', '/api/programs/call') else 65536
                 if not 0 < length <= limit or self.headers.get_content_type() != 'application/json':
                     return self.send(400, {'error': f'JSON request under {limit} bytes required'})
                 payload = json.loads(self.rfile.read(length))
@@ -528,6 +536,7 @@ def handler_for(service):
 
 def serve(service, port=8090):
     server = DungeonHTTPServer(('127.0.0.1', port), handler_for(service))
+    service.http_port = server.server_port  # a Python program the engine starts is told where to ask (program_runs.py)
     print(f'Hermes Dungeon OS console: http://127.0.0.1:{server.server_port}', flush=True)
     def stop(_signum, _frame):
         threading.Thread(target=server.shutdown, daemon=True).start()

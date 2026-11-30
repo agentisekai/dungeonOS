@@ -48,6 +48,8 @@ DEFAULTS = {
     'agent_bridge_port': 18470,    # the agent answers rooms through a small service on this machine, on this port
     'pathfinder_scout': 'auto',    # who answers the rooms of a path's making: "auto" (the agent when there is one), "off", or a model route
     'player2': 'auto',             # a room refused twice goes to: "auto" (the agent when there is one) or "off"
+    'python_programs': False,      # True: the engine runs a job written as a Python program (see the dungeon-programs skill)
+    'python_programs_open_run': False,  # True: a program is admitted once and feeds one open run
     'pathfinder_planners': {},     # planners that can be chosen: a command (for example a signed-in agent's command line) or a model route
     'pathfinder_planner_sees': 'request+menu',  # what the planner is shown: "request", "request+menu" or "request+menu+documents"
     'plugin_tools': 'default',     # what the plugin serves: "default" (Pathfinder, modules, status), "all" (adds Fox), or "full" (every engine tool)
@@ -235,6 +237,9 @@ def build(home, settings, user):
         config['player2_bridge'] = {'session_wait_seconds': 600, 'listening_within_seconds': 180}
         config['room_escalation'] = ladder
         use_bridge = True
+    for key in ('python_programs', 'python_programs_open_run'):
+        if settings.get(key) is True:
+            config[key] = True
     if settings.get('script_fixable_replies') is True:
         config['script_fixable_replies'] = True
     if str(settings.get('privacy_mode', 'off')).lower() in ('on', 'true', 'yes', '1'):

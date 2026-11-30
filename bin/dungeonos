@@ -185,7 +185,8 @@ PY
     if command -v claude >/dev/null 2>&1; then
       claude mcp remove dungeon-os-local >/dev/null 2>&1 || true
       claude mcp add --scope user dungeon-os-local -- "$LAUNCH" $FULL >/dev/null && { echo "Claude Code: tools registered as dungeon-os-local"; echo claude >> "$DONE.new"; }
-      if [ "$SKILLS" = 1 ]; then skills_into "$HOME/.claude/skills"; echo "Claude Code: skills dungeon-pathfinder, dungeon-os and dungeon-run are in $HOME/.claude/skills"; fi
+      if [ "$SKILLS" = 1 ]; then skills_into "$HOME/.claude/skills"; echo "Claude Code: the skills ($(ls "$PLUGIN/skills" | tr "
+" " ")) are in $HOME/.claude/skills"; fi
       if [ "$RULE" = 1 ]; then
         rule_hook "$HOME/.claude/settings.json" on; echo "rule:$HOME/.claude/settings.json" >> "$DONE.new"
         echo "Claude Code: the rule is in front of every request now (the dungeon does the work, a local model tries first, the agent is player 2)."

@@ -384,6 +384,15 @@ def _rooms_entered(step, runner, job, *args):
     return getattr(rooms_entered, step)(runner, job, *args)
 
 
+def _open_run(runner, job):
+    """The open run of a Python program (setting python_programs_open_run; absent: nothing here runs but one look
+    for the mark an open run leaves in its job folder). See open_run.py."""
+    if runner.config.get('python_programs_open_run') is not True and not (runner.root / 'jobs' / job.job_id / 'open-run.json').is_file():
+        return None
+    from . import open_run
+    return open_run.claim(runner, job)
+
+
 class ModelRoomRunner:
     def __init__(self, config, store, *, models=None, conversions=None):
         self.config, self.store = config, store
@@ -452,6 +461,9 @@ class ModelRoomRunner:
         if job.payload.get('backend') != 'docker-local-model':
             raise ValueError('This runner accepts only docker-local-model jobs')
         self._assert_job_intent(job)
+        opened = _open_run(self, job)
+        if opened is not None:
+            return opened.hold(self, job)
         cards = [parse_mission_card(p) for p in job.payload['card_paths']]
         expected_inputs = job.payload['metadata'].get('source_input_fingerprints')
         assert_source_inputs(cards, expected_inputs)

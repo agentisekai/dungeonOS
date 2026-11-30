@@ -187,6 +187,8 @@ from pathlib import Path
 
 TEXT_FILES = ('.md', '.txt', '.html', '.csv')
 _BLOCK_LINE = re.compile(r'(?m)^\s*-{3,}\s*$')
+# a line that only names a file: '=== file: notes.json ===', 'File: ledger.csv', '## notes.md', 'ledger.csv:'
+_NAME_LINE = re.compile(r'^[\s=#*`>\-]*(?:(?:file|filename|attachment|attached)\s*[:=]?\s*)?[`"\']?([\w][\w.()/\\-]*\.[A-Za-z][A-Za-z0-9]{1,5})[`"\']?\s*:?[\s=#*`\-]*$', re.I)
 
 
 def _sha(text):
@@ -236,10 +238,16 @@ def cut_request(text):
             body = body.split(':', 1)[1].strip()
             pieces.append({'id': 'EX-' + which, 'kind': 'example-' + which, 'text': body + '\n', 'shape': shape_of(body)})
             continue
+        named = ''
+        first, _nl, under_it = body.partition(chr(10))
+        found = _NAME_LINE.match(first.strip())
+        if found and under_it.strip() and len(first) <= 200:
+            # the first line only names a file: it is the block's name, not part of the material
+            named, body = found.group(1).replace(chr(92), '/').rsplit('/', 1)[-1], under_it.strip()
         if len([line for line in body.splitlines() if line.strip()]) < 2 and shape_of(body) != 'json':
             continue
         number += 1
-        pieces.append({'id': f'M{number}', 'kind': 'material', 'text': body + '\n', 'shape': shape_of(body),
+        pieces.append({'id': f'M{number}', 'kind': 'material', 'text': body + '\n', 'shape': shape_of(body), **({'named': named} if named else {}),
                        'lines': len([line for line in body.splitlines() if line.strip()])})
     for piece in pieces:
         piece['sha256'] = _sha(piece['text'])
