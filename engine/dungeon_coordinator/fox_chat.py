@@ -327,10 +327,16 @@ def _conversation(service):
     return getattr(getattr(service, '_fox_turn', None), 'conversation_id', None)
 
 
+_PATHFINDER_KINDS = ('path', 'made', 'make', 'plan', 'lookup')
+
+
 def _say(service, conversation_id, content, **refs):
     """Post into the conversation later, without being asked: a run started, finished, or a plan is ready."""
     if not conversation_id:
         return
+    if refs.get('kind') in _PATHFINDER_KINDS and (getattr(service, 'config', None) or {}).get('pathfinder_offer') is True:
+        # Pathfinder is offered as an unfinished experiment: nothing it says or makes is presented as tested
+        content = 'Pathfinder experiment (unfinished; nothing below is tested):\n' + str(content)
     try:
         from .pathfinder_switch import labelled
         content = labelled(service, content)
@@ -510,6 +516,9 @@ def _report(service, conversation_id, request_id, outcome):
     refs = {'module_id': record.get('board_id'), 'request_id': request_id, 'job_id': record.get('job_id')}
     if outcome == 'CLEARED':
         body = f"{label} finished (run {record.get('job_id')})."
+        if (str(record.get('board_id') or '').startswith(('path_', 'made_'))
+                and (getattr(service, 'config', None) or {}).get('pathfinder_offer') is True):
+            body += ' It is a path Pathfinder kept: an experiment, not a tested module.'
         made = (_result_words(service, request_id)
                 if _fixes(service) and str(record.get('board_id')) not in _made_levels(service) else None)
         if made:
@@ -939,7 +948,7 @@ def _make_words(outcome):
     return '\n'.join(lines)
 
 
-def _theirs_first(service, text):
+def _theirs_first(service, text, skip_pick=False):
     """What the front door's own parts make of a request no module is named in.
 
     ('module', module)  its yes/no rooms picked exactly one saved module
@@ -953,7 +962,9 @@ def _theirs_first(service, text):
     except ImportError:
         return 'none', ''
     try:
-        picked = door.pick_module(service, text)
+        # skip_pick: the module picker already said no module does it, so the yes/no rooms are not asked again
+        picked = ({'state': 'cleared', 'plan': {'goal': text[:240], 'module_choices': [], 'unresolved': []}} if skip_pick
+                  else door.pick_module(service, text))
         choices = (picked.get('plan') or {}).get('module_choices') or [] if picked.get('state') == 'cleared' else None
         if choices:
             boards = service.dungeon_map.list_boards().get('boards', [])
@@ -984,14 +995,15 @@ def _theirs_first(service, text):
         return 'none', ''
 
 
-def _orchestrate_in_background(service, text, attachments, row, conversation_id=None):
+def _orchestrate_in_background(service, text, attachments, row, conversation_id=None, skip_pick=False):
     import threading
 
     def work():
         began = time.monotonic()
         what = ''
         if conversation_id:
-            what, value = _theirs_first(service, text)
+            # called the way it always was unless the picker already said none (other code and tests replace it)
+            what, value = _theirs_first(service, text, True) if skip_pick else _theirs_first(service, text)
             _log(service, {**row, 'theirs_first': what, 'seconds': round(time.monotonic() - began, 1)})
             if what == 'path':
                 from .path_maker import path_words
@@ -1153,6 +1165,13 @@ def _front_door_unlabelled(service, text, attachments=None, *, launch_pathfinder
             if answered is not None:
                 return answered
             waiting = None  # not an answer: a new request
+        if waiting is not None and ('pickask' in waiting or 'offer' in waiting):
+            # the module picker asked for a module's file, or offered Pathfinder: this message answers it
+            from . import module_picker
+            answered = module_picker.answer_pending(service, conversation_id, waiting, text, row, began)
+            if answered is not None:
+                return answered
+            waiting = None  # not an answer: a new request
         if waiting is not None and 'make' in waiting:
             return _answer_make(service, conversation_id, waiting['make'], text, row, began)
         if (waiting is not None and _fixes(service) and 'found' in waiting and (waiting.get('asked') or waiting.get('tried'))
@@ -1180,6 +1199,13 @@ def _front_door_unlabelled(service, text, attachments=None, *, launch_pathfinder
             given[waiting['needs'][0]] = ('\n'.join(_items(text)) + '\n') if waiting['needs'][0] == _ITEMS and _items(text) else text
             remaining = waiting['needs'][1:]
         else:
+            if conversation_id:
+                from . import module_picker
+                if module_picker.on(service):
+                    # setting front_door_picker: "module". Scripts first, one room for the ambiguous case, a gate.
+                    picked = module_picker.in_conversation(service, conversation_id, text, attachments, row, began)
+                    if picked is not None:
+                        return picked
             found = check(service, text)
             given, request_text, remaining = {}, text, []
             if found['module'] is not None and not attachments:

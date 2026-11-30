@@ -909,8 +909,12 @@ class DungeonService:
         if answered is not None:
             return answered
         try:
-            from .front_door import likely_module
-            likely = likely_module(self, text)
+            if self.config.get('front_door_picker') == 'module':
+                from .module_picker import likely as picker_likely
+                likely = picker_likely(self, text)  # by script from the modules' cards, in milliseconds
+            else:
+                from .front_door import likely_module
+                likely = likely_module(self, text)
         except (OSError, ValueError, KeyError, TypeError, RuntimeError, AttributeError):
             likely = False
         if likely:
@@ -922,7 +926,10 @@ class DungeonService:
             named = check(self, text)['fit'] == 'exact'
         except (OSError, ValueError, KeyError, TypeError, RuntimeError, AttributeError):
             return None
-        examine = (bool(self._OWL_EXAMINE.match(low) or self._OWL_WRITE.match(low) or (fixes and self._FOX_ASKS_FOR.match(low)))
+        # with the module picker on, any message that opens with a job word ("find", "compare", "translate" ...)
+        # reaches it: its room says whether a module, a quick answer or nothing installed fits
+        examine = (bool(self._OWL_EXAMINE.match(low) or self._OWL_WRITE.match(low) or (fixes and self._FOX_ASKS_FOR.match(low))
+                        or (self.config.get('front_door_picker') == 'module' and self._OWL_JOB.match(low)))
                    and len(low.split()) >= 4)
         if not named and not examine:
             return None

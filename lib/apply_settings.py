@@ -35,7 +35,19 @@ DEFAULTS = {
     'rooms_in_motion': 4,
     'standing_rooms': 100,
     'work_folders': [],            # folders Fox may read and write; empty means <home>/data/work
-    'pathfinder': 'on',            # "on" or "off"
+    'pathfinder': 'on',            # "on" or "off". On: offered when no module fits, labelled unfinished, starts on a yes
+    'pathfinder_offer': True,      # False: Pathfinder starts by itself when no module fits
+    'pathfinder_planner_model': '',  # which model or agent plans for Pathfinder: a name from extra_models; empty = the room model
+    'room_model': 'local-main',    # which model answers in rooms: local-main (your Ollama model) or a name from extra_models
+    'reask_models': [],            # models a failed step may be re-asked on, in order: names from extra_models
+    'extra_models': {},            # more model routes, by name: an Ollama model, or an agent you are signed in to
+    'planner_may_see': 'request',  # what the planner is shown. Not wired in this preview: the planner sees the request text only
+    'privacy_mode': 'off',         # "on": nothing may leave this machine, whatever a module or route says
+    'front_door_picker': 'module', # how Fox picks: "module" is the scripted picker; "" is the older one
+    'fox_small_just_answer': True, # a job too small for a module is answered in the conversation
+    'picker_kept_paths': False,    # True: paths Pathfinder kept are offered as modules
+    'front_door_choice_wait_sec': 5,  # how long Fox waits for your choice before it takes the obvious next step
+    'harness_identity': 'stations_code_only',  # installing a module does not un-test the others
     'pathfinder_label': 'Pathfinder is an unfinished alpha: it may fail or build something that is not right. Check what it makes; anything it saves is untested.',
     'web_lookup_domains': [],      # domains the Pathfinder researcher may read; empty keeps it off the web
     'console_hosts': [],           # the tailnet names of this machine the console answers to (behind `tailscale serve`)
@@ -104,6 +116,14 @@ def build(home, settings, user):
     data = home / 'data'
     work = [str(Path(p).expanduser()) for p in settings['work_folders']] or [str(data / 'work')]
     site = next((home / 'venv' / 'lib').glob('python3.*/site-packages/en_core_web_sm/en_core_web_sm-*'), None)
+    extra = settings.get('extra_models') or {}
+    known = {'local-main', *extra}
+    room = str(settings.get('room_model') or 'local-main')
+    planner = str(settings.get('pathfinder_planner_model') or '')
+    reask = [str(name) for name in settings.get('reask_models') or []]
+    for name in [room, *( [planner] if planner else [] ), *reask]:
+        if name not in known:
+            raise SystemExit(f'settings: model "{name}" is not local-main and is not defined in extra_models')
     config = {
         'kernel_root': str(home / 'app' / 'kernel'),
         'runtime_root': str(data / 'runtime'),
@@ -117,15 +137,18 @@ def build(home, settings, user):
             'provider': 'ollama', 'model': settings['model'], 'endpoint': model_endpoint(settings), 'inference_enabled': True,
             'timeout_seconds': 300, 'think': settings['model_think'],
             'options': {'num_ctx': int(settings['model_context_tokens']), 'num_predict': int(settings['model_output_tokens'])}}},
-        'default_model': 'local-main', 'designer_model': 'local-main', 'front_door_model': 'local-main',
+        'default_model': room, 'designer_model': room, 'front_door_model': 'local-main',
         'fox_model': 'local-main', 'owl_model': 'local-main', 'jarvis_model': 'local-main',
+        'front_door_picker': str(settings['front_door_picker']), 'fox_small_just_answer': settings['fox_small_just_answer'] is True,
+        'pathfinder_offer': settings['pathfinder_offer'] is True, 'picker_kept_paths': settings['picker_kept_paths'] is True,
+        'front_door_choice_wait_sec': int(settings['front_door_choice_wait_sec']), 'harness_identity': str(settings['harness_identity']),
         'phase_catalog_roots': [],
         'tailscale_hosts': list(settings['console_hosts']),
         'researcher_allowed_domains': list(settings['web_lookup_domains']),
         # chat needs its archive: conversations are saved in the install's own database (config/conversation_archive.sql)
         'chronicler': {'backend': 'provenance', 'enabled': True, 'database': settings['database'], 'instance_id': settings['instance_name']},
         'approved_work_roots': work,
-        'room_escalation': {},
+        'room_escalation': {room: reask} if reask else {},
         # the settings the shipped modules were tested with
         'wave_workers': int(settings['rooms_in_motion']), 'fast_gates': True, 'runtime_identity_ttl_seconds': 60,
         'hot_rooms': int(settings['standing_rooms']), 'model_calls_at_once': int(settings['model_calls_at_once']),
@@ -135,6 +158,11 @@ def build(home, settings, user):
         'pathfinder_label': str(settings['pathfinder_label']),
         'front_door_no_module': 'path',
     }
+    config['models'].update({str(name): dict(route) for name, route in extra.items()})
+    if planner:
+        config['path_planner_model'] = planner
+    if str(settings.get('privacy_mode', 'off')).lower() in ('on', 'true', 'yes', '1'):
+        config['private_all'] = True
     if site is not None:
         digest = hashlib.sha256()
         for path in sorted(p for p in site.rglob('*') if p.is_file()):

@@ -1,0 +1,5 @@
+# Credits
+
+the owner's module auditing_finance_bookkeeping (4 rooms, 4 guards) cut into one-thing steps, 2026-11-29. Starter file: in/books.json = {"bank_statement.json": ..., "books_and_docs.json": ..., "sealed_key": ... (optional)}. Scripts work out the running balance, the five kinds of flag, the corrections and the four statements in exact decimals; a second computation in whole cents ties each out; his four guard files run unmodified, byte for byte, in script steps. Model rooms read words only: what a document's note says it is (one label) and whether a bank description is the same payee as a vendor (one label); one second-look mark. No model room types or sees a total, the sealed key, the journal or another room's answer. Every amount reaches corrections.json and the page by being pasted by id and read back under the quote lock. Nothing is published: the receipt computes ready and draft, and auto_publish is always false.
+
+This module carries no third-party code or text: its rooms, scripts and sample were written for dungeonOS.

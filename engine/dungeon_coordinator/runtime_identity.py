@@ -80,8 +80,32 @@ def model_identity(config, alias, role):
             'options': dict(MODEL_OPTIONS)}
 
 
+_REGISTRY_START = b"\nSTATIONS: dict[str, dict[str, Any]] = {\n"
+_REGISTRY_END = b"\n}\n"
+
+
+def stations_code_only(raw):
+    """stations.py without the entries of its registry of script rooms. Each script room's own fingerprint
+    already holds its script's bytes and its files, so another module's entries say nothing about this one.
+    When the registry cannot be found exactly once, the whole file is returned: strict is the fallback."""
+    if raw.count(_REGISTRY_START) != 1:
+        return raw
+    start = raw.index(_REGISTRY_START) + len(_REGISTRY_START)
+    end = raw.find(_REGISTRY_END, start - 1)
+    if end < 0:
+        return raw
+    return raw[:start] + raw[end + 1:]
+
+
+def _harness_bytes(service, name):
+    raw = (PACKAGE / name).read_bytes()
+    if name == 'stations.py' and (getattr(service, 'config', None) or {}).get('harness_identity') == 'stations_code_only':
+        return stations_code_only(raw)
+    return raw
+
+
 def _board_runtime(service):
-    code = {name: hashlib.sha256((PACKAGE / name).read_bytes()).hexdigest()
+    code = {name: hashlib.sha256(_harness_bytes(service, name)).hexdigest()
             for name in ('models.py', 'worker.py', 'sandbox.py', 'scoped_io.py', 'dungeon_map.py',
                          'level_compiler.py', 'designer.py', 'stations.py', 'declarative_gates.py', 'lock_library.py', 'room_readiness.py', 'code_preflight.py',
                          'runtime_identity.py', 'kernel_identity.py', 'linter_stations.py', 'station_scripts/archify_render.py', 'loopback_http.py', 'model_routes.py', 'native_cli_models.py', 'artifact_protocol.py', 'artifact_shapes.py', 'data_policy.py', 'run_privacy.py', 'model_message.py', 'provider_privacy.py')}

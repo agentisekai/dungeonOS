@@ -1,0 +1,43 @@
+{
+  "bank_statement.json": {
+    "opening_balance": "5200.00",
+    "lines": [
+      {"line": "L01", "posted": "2026-09-02", "desc": "TRANSFER 7731 PEMBERWICK DEP", "direction": "credit", "shown_amount": "2750.00", "balance_after": "7950.00"},
+      {"line": "L02", "posted": "2026-09-05", "desc": "CARD QUILLFEATHER STATNRS", "direction": "debit", "shown_amount": "86.40", "balance_after": "7863.60"},
+      {"line": "L03", "posted": "2026-09-09", "desc": "CHK 2051 BRINDLEMOOR WINDOW", "direction": "debit", "shown_amount": "420.00", "balance_after": "7623.60"},
+      {"line": "L04", "posted": "2026-09-15", "desc": "ACH DEBIT ONDRAKE FELL SURV", "direction": "debit", "shown_amount": "415.00", "balance_after": "7208.60"},
+      {"line": "L05", "posted": "2026-09-19", "desc": "POS HOLLOWBROOK PRINT", "direction": "debit", "shown_amount": "132.10", "balance_after": "7076.50"},
+      {"line": "L06", "posted": "2026-09-24", "desc": "SQ *LANTERNWICK FERRY", "direction": "debit", "shown_amount": "58.00", "balance_after": "7018.50"}
+    ]
+  },
+  "books_and_docs.json": {
+    "journal": [
+      {"id": "J01", "date": "2026-09-02", "vendor": "Pemberwick Garden Deposit", "account": "4000 Revenue", "side": "C", "amount": "2750.00"},
+      {"id": "J02", "date": "2026-09-05", "vendor": "Quillfeather Stationers", "account": "6300 Office supplies", "side": "D", "amount": "68.40"},
+      {"id": "J03", "date": "2026-09-09", "vendor": "Brindlemoor Window Washers", "account": "6900 Repairs and cleaning", "side": "C", "amount": "240.00"},
+      {"id": "J04", "date": "2026-09-15", "vendor": "Ondrake and Fell Surveyors", "account": "6500 Professional fees", "side": "D", "amount": "415.00"},
+      {"id": "J05", "date": "2026-09-18", "vendor": "Ondrake and Fell Surveyors", "account": "6500 Professional fees", "side": "D", "amount": "415.00"},
+      {"id": "J06", "date": "2026-09-20", "vendor": "Unmarked Cash Runner", "account": "6600 Vehicle and travel", "side": "D", "amount": "95.75"},
+      {"id": "J07", "date": "2026-09-19", "vendor": "Hollowbrook Print Shed", "account": "6300 Office supplies", "side": "D", "amount": "132.10"},
+      {"id": "J08", "date": "2026-09-23", "vendor": "Marrowgate Tea Rooms", "account": "6700 Meals", "side": "D", "amount": "58.00"}
+    ],
+    "source_documents": [
+      {"doc": "R01", "entry": "J01", "vendor": "Pemberwick Garden Deposit", "direction": "credit", "amount": "2750.00", "note": "Signed deposit slip for the garden plan"},
+      {"doc": "R02", "entry": "J02", "vendor": "Quillfeather Stationers", "direction": "debit", "amount": "86.40", "note": "Invoice #5510 folders and ink"},
+      {"doc": "R03", "entry": "J03", "vendor": "Brindlemoor Window Washers", "direction": "debit", "amount": "240.00", "note": "Invoice #2207 monthly window wash"},
+      {"doc": "R04", "entry": "J04", "vendor": "Ondrake and Fell Surveyors", "direction": "debit", "amount": "415.00", "note": "Invoice #0931 boundary sketch"},
+      {"doc": "R05", "entry": "J05", "vendor": "Ondrake and Fell Surveyors", "direction": "reminder_only", "amount": "415.00", "note": "SECOND NOTICE: Invoice #0931 is still unpaid (it was booked before)"},
+      {"doc": "R06", "entry": "J07", "vendor": "Hollowbrook Print Shed", "direction": "debit", "amount": "132.10", "note": "Invoice #7718 two site signs"},
+      {"doc": "R07", "entry": "J08", "vendor": "Marrowgate Tea Rooms", "direction": "debit", "amount": "58.00", "note": "Till slip, tea for a client meeting, paid in cash"}
+    ]
+  },
+  "sealed_key": {
+    "seed": "made-up-by-hand",
+    "bank_check": {"status": "ERROR", "line": "L03", "amount": "240.00"},
+    "flagged": ["J02|amount_typo", "J03|wrong_side", "J05|duplicate", "J06|undocumented", "L06|bank_not_in_ledger"],
+    "corrections": ["J02|set_amount|86.40", "J03|swap_side|none", "J05|delete|none", "J06|undetermined|none", "L06|add_suspense_9900|58.00"],
+    "doc_amounts": {"J01": "2750.00", "J02": "86.40", "J03": "240.00", "J04": "415.00", "J07": "132.10", "J08": "58.00", "L06": "58.00"},
+    "undocumented": ["J06"],
+    "closing_bank": "7018.50"
+  }
+}

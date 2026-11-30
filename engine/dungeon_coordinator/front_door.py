@@ -660,6 +660,10 @@ def _orchestrate_in_background(service, text, attachments, row):
 def _front_door_unlabelled(service, text, attachments=None, *, launch_pathfinder=True):
     """Check, then start. A module that fits starts its own run; when none fits, Pathfinder starts on the
     Request Processor & Orchestrator module. None only when this install has neither."""
+    if (getattr(service, 'config', None) or {}).get('front_door_pick_only') in (True, 'picker'):
+        # measuring only: what the older picker and the module picker pick for this message; nothing is started
+        from .module_picker import pick_only
+        return pick_only(service, text, ('older', 'picker') if service.config['front_door_pick_only'] is True else ('picker',))
     if getattr(getattr(service, '_fox_turn', None), 'conversation_id', None):
         # a message from a conversation: the chat loop answers at once and reports back into the conversation
         from .fox_chat import front_door as in_conversation

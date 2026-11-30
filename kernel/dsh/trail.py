@@ -244,7 +244,7 @@ class TrailStore:
                 TrailNode("room_06", "Web-Mine Scrubber", 2, "celebrating", "CLEARED (7/7 OK)", depends_on=("room_05",)),
                 TrailNode("room_07", "Unified Pipeline", 3, "celebrating", "CLEARED (12/12 OK)", depends_on=("room_04", "room_05", "room_06")),
                 TrailNode("room_08", "Bifrost Daemon & MCP", 4, "celebrating", "CLEARED (88/88 OK)", depends_on=("room_07",)),
-                TrailNode("room_09", "Dell WSL2 bwrap Node", 5, "waiting", "Ready for Dell WSL2 bring-up", depends_on=("room_08",)),
+                TrailNode("room_09", "WSL2 bwrap Node", 5, "waiting", "Ready for WSL2 bring-up", depends_on=("room_08",)),
             ),
             updated_at=datetime.now(timezone.utc).isoformat(),
         )

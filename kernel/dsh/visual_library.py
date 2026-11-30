@@ -1,7 +1,7 @@
 """Architect's Visual Plan-Sheet Library ingestor for Dungeon OS.
 
 Stdlib-only module (with injectable `vision_fn` for deterministic offline
-testing and default Ollama vision client targeting Scar's `qwen2.5vl:7b`)
+testing and default Ollama vision client targeting the vision machine's `qwen2.5vl:7b`)
 that scans directories of architectural plan sheets (`.png`, `.jpg`, `.jpeg`,
 `.webp`, `.pdf`), extracts structured sheet callouts/dimensions/notes, and
 ingests them into `dungeon_os` via `VaultIngestor.ingest()` under

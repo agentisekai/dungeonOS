@@ -104,18 +104,21 @@ It is used only by the privacy filter, to find names before anything leaves the 
 
 ### Modules that carry third-party work (modules/<name>/vendor/)
 
-- **Writing & Editing**: written for DungeonOS; no third-party code.
-- **Executive Assistant**: written for DungeonOS; no third-party code.
+- **Writing & Editing**: see `modules/writing-and-editing/CREDITS.md`.
+- **Executive Assistant**: see `modules/executive-assistant/CREDITS.md`.
 - **Financial Analyst**: `modules/financial-analyst/vendor/` with its `LICENSE` (MIT License; Copyright (c) 2025 Alireza Rezvani). What was taken and what was written new: `modules/financial-analyst/CREDITS.md`.
 - **Month-End Close**: `modules/month-end-close/vendor/` with its `LICENSE` (MIT License; Copyright (c) 2025 Alireza Rezvani). What was taken and what was written new: `modules/month-end-close/CREDITS.md`.
 - **Contractor 1099 Tracking**: `modules/contractor-1099/vendor/` with its `LICENSE` (MIT License; Copyright (c) 2026 Open Accountant). What was taken and what was written new: `modules/contractor-1099/CREDITS.md`.
 - **Client Profitability**: `modules/client-profitability/vendor/` with its `LICENSE` (MIT License; Copyright (c) 2026 Open Accountant). What was taken and what was written new: `modules/client-profitability/CREDITS.md`.
-- **REA Investigation**: written for DungeonOS; no third-party code.
-- **Videogame Builder**: written for DungeonOS; no third-party code.
+- **REA Investigation**: see `modules/rea-investigation/CREDITS.md`.
+- **Videogame Builder**: see `modules/videogame-builder/CREDITS.md`.
 - **Tax Prep**: `modules/tax-prep/vendor/` with its `LICENSE` (MIT License; Copyright (c) 2026 Open Accountant). What was taken and what was written new: `modules/tax-prep/CREDITS.md`.
 - **Three-Statement Tie-Out**: `modules/three-statement-tieout/vendor/` with its `LICENSE` (MIT License; Copyright (c) 2025 Nous Research). What was taken and what was written new: `modules/three-statement-tieout/CREDITS.md`.
-- **Archify**: written for DungeonOS; no third-party code.
-- **Craft-Anything**: written for DungeonOS; no third-party code.
+- **Archify**: see `modules/archify/CREDITS.md`.
+- **Craft-Anything**: see `modules/craft-anything/CREDITS.md`.
+- **Audit & Bookkeeping**: see `modules/audit-bookkeeping/CREDITS.md`.
+- **Accounting & Finance**: see `modules/accounting-and-finance/CREDITS.md`.
+- **Web Site Builder**: see `modules/web-site-builder/CREDITS.md`.
 
 ## Fetched by setup, not carried here
 

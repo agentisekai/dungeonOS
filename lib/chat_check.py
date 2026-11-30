@@ -3,7 +3,7 @@
 
 Starts a conversation the way the console does and sends two messages:
   1. the request of a shipped module, without its file: Fox should name that module and ask for the file;
-  2. a job no shipped module does: with Pathfinder on, Fox should say Pathfinder has it and carry the alpha label;
+  2. a job no shipped module does: with Pathfinder on, Fox answers a small job itself or offers Pathfinder, labelled unfinished;
      with Pathfinder off, Fox should say nothing was started and that Pathfinder is switched off.
 Nothing is asserted about the quality of an answer; this proves the door answers and routes. Prints what Fox said
 and how long the first word took. Exit 0 when both replies arrived and routed as expected. Standard library only."""
@@ -65,8 +65,9 @@ def main():
         elif off:
             ok = 'switched off' in everything and smallest['name'].split(' (')[0].lower() not in said.lower().split('saved modules')[0]
         else:
-            ok = ('Pathfinder' in everything and str(settings.get('pathfinder_label') or 'Pathfinder')[:40] in everything
-                  and ' fits' not in said)
+            # either Fox answers a small job itself, or it offers Pathfinder and says it is unfinished; never a module
+            offered = 'Pathfinder' in everything and str(settings.get('pathfinder_label') or 'Pathfinder')[:40] in everything
+            ok = ' fits' not in everything and (offered or 'Pathfinder' not in everything) and len(said) > 20
         good += ok
         print(f"\n[{why}] first reply after {first} s; routed as expected: {'yes' if ok else 'NO'}")
         print('  you: ' + message[:200])

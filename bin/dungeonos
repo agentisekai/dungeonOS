@@ -91,7 +91,7 @@ for machine in settings.get('machines') or []:
         row('model link', f"{machine['name']} ({machine.get('address')}): {state}")
 gpu = shutil.which('nvidia-smi') and subprocess.run(['nvidia-smi', '--query-gpu=name,memory.used,memory.total', '--format=csv,noheader'], capture_output=True, text=True).stdout.strip()
 row('graphics card', gpu or 'none visible')
-row('pathfinder', str(settings.get('pathfinder', 'on')) + ' (unfinished alpha)')
+row('pathfinder', str(settings.get('pathfinder', 'on')) + ' (unfinished; ' + ('offered, starts on a yes' if settings.get('pathfinder_offer', True) else 'starts by itself') + ')')
 report = home / 'data/modules-report.json'
 if report.is_file():
     for pack, m in json.loads(report.read_text()).get('modules', {}).items():

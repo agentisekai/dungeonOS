@@ -1,0 +1,45 @@
+source,tx_id,date,description,amount,currency
+books,T-1001,2026-11-02,Client payment - porch design deposit,2500.00,USD
+books,T-1002,2026-11-03,Studio rent November,-1200.00,USD
+books,T-1003,2026-11-05,Lumber for sample wall,-312.75,USD
+books,T-1004,2026-11-06,Drafting software subscription,-55.00,USD
+books,T-1005,2026-11-09,Electrician - panel check,-480.00,USD
+books,T-1006,2026-11-10,Printer paper and toner,-64.20,USD
+books,T-1007,2026-11-12,Parking near the site,-84.50,USD
+books,T-1008,2026-11-14,Courier to print shop,-18.40,USD
+books,T-1009,2026-11-17,Client payment - stair drawings,1750.00,USD
+books,T-1010,2026-11-19,Refund for returned sample tiles,96.00,USD
+books,T-1011,2026-11-21,Cheque to framing crew,-900.00,USD
+books,T-1012,2026-11-24,Team lunch after walkthrough,-73.10,USD
+books,T-1013,2026-11-26,Internet for studio,-70.00,USD
+books,T-1014,2026-11-04,Liability insurance premium,-210.00,USD
+books,T-1015,2026-11-07,Site safety boots,-92.00,USD
+books,T-1016,2026-11-11,Postage for permit set,-14.60,USD
+books,T-1017,2026-11-13,Coffee for the studio,-9.75,USD
+books,T-1018,2026-11-16,Bus fare to supplier,-6.50,USD
+books,T-1019,2026-11-18,Annual plotter service,-180.00,USD
+books,T-1020,2026-11-20,Drywall for sample wall,-145.30,USD
+books,T-1021,2026-11-27,Coffee for the studio,-9.75,USD
+books,T-1022,2026-11-25,ZZ transfer ref HK,-50.00,USD
+bank,T-1001,2026-11-03,DEPOSIT,2500.00,USD
+bank,T-1002,2026-11-03,PAYMENT,-1200.00,USD
+bank,T-1003,2026-11-06,CARD PURCHASE,-312.75,USD
+bank,T-1004,2026-11-06,CARD PURCHASE,-55.00,USD
+bank,T-1005,2026-11-10,PAYMENT,-480.00,USD
+bank,T-1006,2026-11-10,CARD PURCHASE,-64.20,USD
+bank,T-1007,2026-11-12,CARD PURCHASE,-48.50,USD
+bank,T-1008,2026-11-14,CARD PURCHASE,-18.40,USD
+bank,T-1009,2026-11-18,DEPOSIT,1750.00,USD
+bank,T-1010,2026-11-20,CARD REFUND,96.00,USD
+bank,T-1012,2026-11-24,CARD PURCHASE,-73.10,USD
+bank,T-1013,2026-11-27,PAYMENT,-70.00,USD
+bank,T-1014,2026-11-04,PAYMENT,-210.00,USD
+bank,T-1015,2026-11-09,CARD PURCHASE,-92.00,USD
+bank,T-1016,2026-11-11,CARD PURCHASE,-14.60,USD
+bank,T-1017,2026-11-13,CARD PURCHASE,-9.75,USD
+bank,T-1018,2026-11-16,CARD PURCHASE,-6.50,USD
+bank,T-1019,2026-11-19,PAYMENT,-180.00,USD
+bank,T-1020,2026-11-20,CARD PURCHASE,-145.30,USD
+bank,T-1021,2026-11-27,CARD PURCHASE,-9.75,USD
+bank,T-1022,2026-11-25,TRANSFER,-50.00,USD
+bank,B-7001,2026-11-28,MONTHLY FEE,-12.00,USD

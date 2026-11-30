@@ -1,0 +1,1 @@
+Reconcile the books against the bank statement for November 2026 and tell me whether the month can be closed.

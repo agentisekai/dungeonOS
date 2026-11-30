@@ -1,75 +1,94 @@
-# DungeonOS one-machine preview
+# dungeonOS preview: install and use
 
-DungeonOS runs work as small gated steps ("rooms") on a model on your own machine. You talk to **Fox**, the
-assistant at the front: Fox picks a tested module for the job, runs it in sealed rooms, and reports back.
+dungeonOS runs work as small gated steps ("rooms") and checks every step before its result may be used. You talk to
+**Fox**, the assistant at the front: Fox picks a tested module for the job, runs it in sealed rooms on the model you
+chose, and reports back. It also registers as a plugin for Claude Code and Codex, so an agent you already use can run
+the modules.
 
-This is a **preview for testers**. It is installed by a command, it is not signed, and it does not update itself.
+Which model answers, which model or agent plans, and whether anything may leave your machine are **your settings**.
+The defaults keep everything on your own machine with your own Ollama model; that is a default, not a rule.
+
+This is an **experimental preview**. It is not signed and it does not update itself.
 
 ## What you need
 
 | | Minimum | Notes |
 |---|---|---|
-| System | Ubuntu 24.04 on x86_64: plain Linux, or Ubuntu inside WSL2 on Windows 11 | Ubuntu 22.04 is accepted but not proven |
-| Graphics card | NVIDIA, 16 GB | The shipped modules are proven on `gpt-oss:20b`, which uses about 14.3 GB. Nothing smaller is proven |
-| Memory | 32 GB | 100 sealed rooms are kept standing; lower `standing_rooms` in the settings on a smaller machine |
-| Disk | 25 GB free | The model is 13.8 GB |
+| System | Ubuntu 24.04: plain Linux, or Ubuntu inside WSL2 on Windows 11 (the Windows and Mac installers set up their own Linux) | Ubuntu 22.04 is accepted but not proven |
+| Model | [Ollama](https://ollama.com) with a model | The modules were tested with `gpt-oss:20b`. Another model may clear fewer steps; setup runs one Test of each module on yours and shows the result |
+| Graphics card | NVIDIA, 16 GB, for that model on Linux and Windows | Nothing smaller is proven |
+| Memory | 32 GB | 100 sealed rooms are kept ready; `--standing-rooms 20` on a smaller machine |
+| Disk | 8 GB free, plus the model if you have none | |
 
-On Windows: install WSL2 and Ubuntu 24.04 first (`wsl --install -d Ubuntu-24.04` in an administrator terminal, restart if
-asked), and the NVIDIA driver for Windows. Systemd must be on in Ubuntu (it is by default in Ubuntu 24.04 for WSL).
-
-## Install
-
-Inside Ubuntu:
+## Install (Linux)
 
 ```sh
-tar -xzf dungeonos-preview-<version>.tar.gz
-cd dungeonos-preview-<version>
-./setup.sh
+bash dungeonOS-preview-linux-x86_64.sh
 ```
 
-Setup asks five questions (where to keep its work, where the model server is, whether to download the model, which
-folder Fox may read and write, whether to connect Claude Code or Codex), prints **everything it will fetch from the
-internet with source and size**, and asks before it starts. Then, with no further question, it installs, starts the
-engine, installs the shipped modules and runs one Test of each on your model. `./setup.sh --yes` takes every default.
+Setup asks where to keep its work, where your Ollama is, **which of its models to use**, and which folder Fox may read
+and write. If no Ollama answers it says so and offers to install it, then asks which model to fetch and shows the
+size; it never installs or fetches without a yes. It **prints everything it will fetch from the internet with source
+and size, and asks before it starts**. Then it installs, starts the engine, installs the modules and runs one Test of
+each on your model. `--yes` takes every default without asking (and then installs no Ollama and fetches no model);
+`--help` lists every option.
 
-When it finishes, open the address it prints (default `http://localhost:8090`) and talk to Fox.
+When it finishes, open the address it prints (default `http://localhost:8090`): the chat with Fox on the left, the
+level map and the Modules menu beside it.
 
 ## Every day
 
 ```sh
 ~/dungeonos/dungeonos start       # start the engine
-~/dungeonos/dungeonos open        # open the console and chat with Fox in the browser
+~/dungeonos/dungeonos open        # the console and chat with Fox in the browser
 ~/dungeonos/dungeonos status      # engine, model, modules, disk
+~/dungeonos/dungeonos check       # two chat messages to Fox, to see that it answers
 ~/dungeonos/dungeonos stop
 ~/dungeonos/dungeonos logs        # what the engine last said
 ~/dungeonos/dungeonos modules     # install and Test the shipped modules again
+~/dungeonos/dungeonos connect     # register with Claude Code and Codex on this machine
 ~/dungeonos/dungeonos export      # everything that is yours, in one file
 ~/dungeonos/dungeonos uninstall   # offers the export first
 ```
 
-### Windows
-
-Windows puts Ubuntu to sleep when nothing holds it open, and the engine sleeps with it. Either keep an Ubuntu
-window open, or run `windows\Start-DungeonOS.ps1` from this folder (copy it to Windows first): it holds Ubuntu awake
-in the background, starts the engine and opens the console. `windows\Stop-DungeonOS.ps1` lets it sleep again.
-
 ## Settings: one file
 
-`~/dungeonos/settings.json`. Change it, then run `~/dungeonos/dungeonos apply`. Every location is a setting and the
-default is this machine. `config/settings.example.json` in this folder shows all of them.
+`~/dungeonos/settings.json`. Change it, then run `~/dungeonos/dungeonos apply`. After the first `apply` the file itself
+lists every setting with its default.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `port` | 8090 | Console and engine on this machine. It listens on 127.0.0.1 only |
-| `model_server` | `http://127.0.0.1:11434` | Where the model server is. Either an address on this machine, or `machine:<name>` for an approved machine |
-| `model` | `gpt-oss:20b` | The model. The shipped modules are tested on this one; another model means running their Tests again, and they may not pass |
-| `model_calls_at_once` | 2 | How many requests the engine sends the model server at once. A module should be tested at the setting it is used at |
+| `model_server`, `model` | your Ollama, the model you picked | The model called `local-main` |
+| `room_model` | `local-main` | Which model answers in rooms: `local-main`, or a name from `extra_models` |
+| `pathfinder_planner_model` | empty (the room model) | Which model or agent plans for Pathfinder. Pathfinder was designed to be planned by a strong model; the local model is the fallback |
+| `reask_models` | none | Models a failed step may be re-asked on, in order |
+| `extra_models` | none | More model routes by name: another Ollama model, or an agent you are signed in to (see below) |
+| `privacy_mode` | `off` | `on`: nothing may leave this machine, whatever a module or a route says |
+| `planner_may_see` | `request` | What the planner is shown. Not wired in this preview: the planner sees the request text only |
+| `pathfinder`, `pathfinder_offer` | `on`, `true` | Pathfinder is offered when no module fits, says it is unfinished, and starts only on your yes. `pathfinder: off` removes it; `pathfinder_offer: false` lets it start by itself |
+| `front_door_picker`, `fox_small_just_answer`, `picker_kept_paths`, `front_door_choice_wait_sec` | `module`, `true`, `false`, 5 | How Fox picks a module, whether it answers a small question itself, whether paths Pathfinder kept are offered, and how long it waits for your choice |
+| `model_calls_at_once`, `standing_rooms`, `rooms_in_motion` | 2, 100, 4 | Speed settings. A module should be tested at the setting it is used at |
 | `work_folders` | one new folder | The only folders Fox may read and write |
-| `pathfinder` | `on` | See below |
 | `web_lookup_domains` | none | Domains Pathfinder's researcher may read. Empty: it stays off the web |
-| `machines` | none | Approved machines, for more than one machine |
-| `console_hosts` | none | This machine's own private-network names the console answers to |
-| `cleanup` | probes 1 day | Old proof scratch folders are removed daily. Job records are kept unless `finished_job_days` is set |
+| `machines`, `console_hosts` | none | More than one machine (below) |
+| `port` | 8090 | The console listens on this machine only |
+| `cleanup` | scratch 1 day | Old proof scratch folders are removed daily. Job records are kept unless `finished_job_days` is set |
+
+### Another model or an agent
+
+`extra_models` takes routes in the engine's own form. Two examples (the second uses the Claude Code you are signed in
+to on this machine; only what a room is allowed to send goes to it, and nothing does while `privacy_mode` is `on`):
+
+```json
+"extra_models": {
+  "small-local": {"provider": "ollama", "model": "qwen3:4b", "endpoint": "http://127.0.0.1:11434", "inference_enabled": true},
+  "my-agent": {"provider": "claude_cli", "model": "sonnet", "inference_enabled": true, "data_policy": "public_only"}
+},
+"pathfinder_planner_model": "my-agent"
+```
+
+Not finished: only the local Ollama route is proven in this preview. The agent route exists in the engine and was not
+run for this release; a room sends content to an outside model only when its module marks that content public.
 
 ### More than one machine
 
@@ -83,50 +102,52 @@ One engine does both layouts. In `machines`, list each approved machine once, wi
 "model_server": "machine:gpu-box"
 ```
 
-`dungeonos apply` then creates and watches a link from this machine to that one. The engine itself still only talks to
-127.0.0.1, so the sealed-room and model rules are the same as on one machine. `via` is `ssh` (keys set up by you; the
-safe choice) or `tcp` (a plain forward, only for a private network that already authenticates its machines).
-`model_digest` is the model's fingerprint as `dungeonos status` prints it: when set, a different model on the far
-machine is reported.
+`dungeonos apply` then creates and watches a link from this machine to that one. `via` is `ssh` (keys set up by you) or
+`tcp` (a plain forward, for a private network that already authenticates its machines). Claude Code, Codex or another
+assistant on a different machine reaches this engine by address: run `bin/dungeonos-mcp` with `DUNGEONOS_URL` set.
 
-Claude Code, Codex or another assistant on a different machine reaches this engine by address: run
-`bin/dungeonos-mcp` with `DUNGEONOS_URL` set. Nothing in this bundle names a machine.
+Not built in this preview: pairing from the console, and a check of which machine is calling the console.
 
-Not built in this preview: pairing from the console, and a check of which machine is calling the console. The
-console listens on this machine only; publish it to other machines through your private network's own tool.
+## Pathfinder is unfinished
 
-## Pathfinder is an unfinished alpha
+When no tested module fits a request, Fox offers **Pathfinder**: it plans a few small steps, runs them in the same
+sealed rooms behind the same gates, and saves a path that worked as a new module. It may fail, and it may build
+something that is not what you asked for.
 
-When no tested module fits a request, Fox can try **Pathfinder**: it plans a few small steps, runs them in the same
-sealed rooms behind the same gates, and saves a path that worked as a new module. It is included so you can try it,
-and it is not finished. It may fail, and it may build something that is not what you asked for.
+- Fox says it is unfinished whenever Pathfinder is offered or acts, and it starts only on your yes.
+- Anything Pathfinder saves is marked as made by it and untested. It is not used as a tested module until it passes a
+  Test, and it never replaces a shipped module.
+- It does not reach the web unless you list domains in `web_lookup_domains`.
+- With the local model as planner it is weak. A stronger planner is a setting (`pathfinder_planner_model`); that
+  combination was not run for this release.
 
-- Fox says so every time Pathfinder acts.
-- Anything Pathfinder saves is marked as made by the alpha and untested. It is not used as a tested module until it
-  passes a Test, and it never replaces a shipped module.
-- It does not reach the web unless you list domains in `web_lookup_domains`. It sends nothing to an outside model.
-- To switch it off: `"pathfinder": "off"` in the settings, then `dungeonos apply`. Fox then says that no saved module
-  fits and names the modules it has.
+## Not finished
+
+- Unsigned; no updates (run a newer installer over the old one; it keeps your settings and data).
+- Proven with `gpt-oss:20b` on a 16 GB NVIDIA card. Other models, cards and plain Linux without WSL are not proven.
+- Installing Ollama and fetching a model from the installer has not been run end to end.
+- Three finance modules are picked by Fox only when you name them; a small answer from Fox does not see earlier turns.
+- `planner_may_see`, an outside planner for Pathfinder, pairing machines from the console: settings or designs, not proven.
+- Making pictures is not part of this preview.
 
 ## What is in the box
 
-- `engine/`, `kernel/`: DungeonOS itself. MIT or Apache-2.0, at your choice (`LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE`).
-- `modules/`: the shipped modules, each with its level, a made-up sample, and, where it builds on someone else's
-  work, that work's licence in `vendor/` and a `CREDITS.md`.
+- `engine/`, `kernel/`: dungeonOS itself. MIT or Apache-2.0, at your choice (`LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE`).
+- `modules/`: the shipped modules, each with its level, a made-up sample, its `CREDITS.md`, and, where it builds on
+  someone else's work, that work's licence in `vendor/`.
 - `python/`, `wheels/`: Python 3.14 and the packages the engine uses, so setup does not fetch them.
 - `THIRD-PARTY-NOTICES.md`: everything here that belongs to someone else, with its licence.
 - `MANIFEST.sha256`: the fingerprint of every file; setup checks it before it does anything.
 
 ## Your data
 
-Everything that is yours is in `~/dungeonos/data` (jobs, saved modules, conversations, settings the engine
-generated), `~/dungeonos/settings.json`, your work folders, and the PostgreSQL database `dungeonos` (the job queue).
-`dungeonos export` writes all of it to one file. `dungeonos uninstall` offers that export first, then removes the
-service, the database, the room image and the folder. It leaves PostgreSQL, Docker, Ollama and your models alone and
-tells you how to remove them. On Windows, copy the export out of Ubuntu before you remove Ubuntu itself.
+Everything that is yours is in `~/dungeonos/data` (jobs, saved modules, conversations), `~/dungeonos/settings.json`,
+your work folders, and the PostgreSQL database `dungeonos`. `dungeonos export` writes all of it to one file.
+`dungeonos uninstall` offers that export first, then removes the service, the database, the room image and the
+folder. It leaves PostgreSQL, Docker, Ollama and your models alone and tells you how to remove them.
 
 ## When something goes wrong
 
-`dungeonos status` first, then `dungeonos logs`. A module whose Test did not clear on your machine stays installed
-and is listed as not tested, with the reason. To report a problem, send the output of those two commands and, for a
-run, its folder under `~/dungeonos/data/runtime/jobs/`.
+`dungeonos status` first, then `dungeonos logs`. A module whose Test did not clear on your machine stays installed and
+is listed as not tested. To report a problem, send the output of those two commands and, for a run, its folder under
+`~/dungeonos/data/runtime/jobs/`. Use made-up data in anything you post.

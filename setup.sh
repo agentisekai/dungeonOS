@@ -19,7 +19,7 @@
 #   --fetch-model         fetch the chosen model when Ollama does not have it
 #   --no-model-download   never install Ollama or fetch a model
 #   --work DIR            the folder Fox may read and write           default <home>/data/work
-#   --pathfinder on|off   Pathfinder (unfinished alpha, labelled)     default off
+#   --pathfinder on|off   Pathfinder (unfinished, labelled, offered and started only on a yes)   default on
 #   --no-tests            install the modules without running their Tests
 #   --connect             register the engine with Claude Code / Codex when found
 #   --service NAME        systemd service name                        default dungeonos
@@ -29,7 +29,7 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 VERSION=$(cat "$HERE/VERSION")
 HOME_DIR=${DUNGEONOS_HOME:-$HOME/dungeonos}
-PORT=8090; MODEL_SERVER=http://127.0.0.1:11434; MODEL=gpt-oss:20b; WORK=; PATHFINDER=off
+PORT=8090; MODEL_SERVER=http://127.0.0.1:11434; MODEL=gpt-oss:20b; WORK=; PATHFINDER=on
 SERVICE=dungeonos; DATABASE=dungeonos; YES=0; TESTS=1; MODEL_DOWNLOAD=ask; CONNECT=ask; DOCKER_NO_NETWORK=0; PORT_GIVEN=0
 MODEL_GIVEN=0; INSTALL_OLLAMA=0; MODEL_LINK=; STANDING=
 # "low" thinking for a model that has a thinking mode, none for one that has not (Ollama refuses the setting otherwise)
