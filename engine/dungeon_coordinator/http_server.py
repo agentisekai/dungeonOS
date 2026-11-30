@@ -122,6 +122,15 @@ def _request_view(service, request_path):
     return service.requests.get(request_path)
 
 
+def _requests_run(service, payload):
+    """Run a prepared request. With "continue_from" (setting start_at_failed_room) the job takes over the
+    unchanged cleared rooms of that earlier job; without it nothing here differs from before."""
+    if payload.get('continue_from') is not None:
+        from .unobstructed import note_restart
+        note_restart(service, payload)
+    return service.requests.run(payload['request_id'])
+
+
 def _job_response(service, jid):
     if not jid.startswith('dng_') or not jid[4:].isalnum():
         return 400, {'error': 'Invalid job ID'}, 'application/json'
@@ -327,7 +336,7 @@ def _build_post_actions(service):
         '/api/room-workshop/prepare-test': lambda p: service.doctors.prepare_interview_test(**p),
         '/api/room-workshop/coach': lambda p: coach_interview(service, **p),
         '/api/room-workshop/interpret': lambda p: service.doctors.interpret_source(p['session_id'], revision=p['revision'], goal=p.get('goal', '')),
-        '/api/requests/run': lambda p: service.requests.run(p['request_id']),
+        '/api/requests/run': lambda p: _requests_run(service, p),
         '/api/requests/scout': lambda p: service.requests.run_scout(**p),
         '/api/pathfinder/andon/preview': lambda p: preview_andon(service, p),
         '/api/pathfinder/andon/request': lambda p: request_andon(service, p),

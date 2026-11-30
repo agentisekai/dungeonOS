@@ -1,7 +1,7 @@
 {
   "dungeon_id": "client_profitability_v1",
   "label": "Client Profitability (every row one fate, figures tied out, pasted by id)",
-  "notes": "Converted 2026-11-29 from openaccountant/skills business/client-profitability (MIT). Starter file: in/client-jobs.json (period, settings, clients on file, income rows, cost rows, hours rows). Scripts give every row one fate, total each client, allocate overhead only by the basis the file states, rank by margin, mark the margins below the mark, tie every figure out against the export by other code and write one line per figure; the report is those lines pasted by id under the quote lock. One kind of model room: for a name that is not in the client list, which client on file it may be (an id or none); that is only a mark and nothing is merged. Unassigned rows stay in no client's figures and are listed. A margin without income is not computable, never zero. The receipt computes ready and whether the figures are complete. No advice is given.",
+  "notes": "Converted 2026-11-29 from openaccountant/skills business/client-profitability (MIT). Starter file: in/client-jobs.json (period, settings, clients on file, income rows, cost rows, hours rows). Scripts give every row one fate, total each client, allocate overhead only by the basis the file states, rank by margin, mark the margins below the mark, tie every figure out against the export by other code and write one line per figure; the report is those lines pasted by id under the quote lock. One kind of model room: for a name that is not in the client list, which client on file it may be (an id or none); that is only a mark and nothing is merged. Unassigned rows stay in no client's figures and are listed. A margin without income is not computable, never zero. The receipt computes ready and whether the figures are complete. No advice is given. settings.labour_in_margins (yes or no; no when absent) says whether labour at the hourly rates of the file is a cost in the margins; the report says which way it was done.",
   "canvas": {
     "width": 1480,
     "height": 720,
@@ -444,7 +444,8 @@
             "kind": "json_type_map",
             "expected": {
               "ranked": "array",
-              "unranked": "array"
+              "unranked": "array",
+              "incomplete": "array"
             }
           }
         }
@@ -2518,6 +2519,69 @@
       "quest": "Report"
     },
     {
+      "id": "D_labour_gate",
+      "label": "Labour statement gate (script)",
+      "skill": "isekai/cp-labour-gate",
+      "station_id": "cp-labour-gate",
+      "purpose": "The report says whether labour is counted in the margins, in the summary when the file states it and in the rules always; this holds those lines to the setting, read again from the starter file.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "in/client-jobs.json",
+        "out/report.md"
+      ],
+      "depends_on": [
+        "D_report.out/report.md"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/labour-check.json",
+          "kind": "json_subset",
+          "expected": {
+            "ok": true,
+            "wrong": []
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/labour-check.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Report",
+      "constraints": [
+        {
+          "id": "labour-gate-names-the-setting",
+          "check": {
+            "path": "out/labour-check.json",
+            "kind": "json_one_of",
+            "expected": {
+              "key": "setting",
+              "allowed": [
+                "yes",
+                "no"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
       "id": "E_quotes_gate",
       "label": "Quotes gate (script)",
       "skill": "isekai/cp-quotes-gate",
@@ -2585,7 +2649,8 @@
         "out/suggestions.json",
         "out/figures-check.json",
         "out/report-check.json",
-        "out/quotes-check.json"
+        "out/quotes-check.json",
+        "out/labour-check.json"
       ],
       "depends_on": [
         "D_report.out/report.md",
@@ -2599,7 +2664,8 @@
         "U_suggestions.out/suggestions.json",
         "B_figures_gate.out/figures-check.json",
         "D_report_gate.out/report-check.json",
-        "E_quotes_gate.out/quotes-check.json"
+        "E_quotes_gate.out/quotes-check.json",
+        "D_labour_gate.out/labour-check.json"
       ],
       "model_tier": "system_1_local",
       "sandbox": "ro",
@@ -2641,6 +2707,20 @@
             "kind": "json_one_of",
             "expected": {
               "key": "figures_complete",
+              "allowed": [
+                "yes",
+                "no"
+              ]
+            }
+          }
+        },
+        {
+          "id": "receipt-says-how-labour-was-counted",
+          "check": {
+            "path": "out/receipt.json",
+            "kind": "json_one_of",
+            "expected": {
+              "key": "labour_in_margins",
               "allowed": [
                 "yes",
                 "no"

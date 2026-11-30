@@ -11,8 +11,8 @@ from .stations import station_paths_compatible
 
 def _ancestors_by_room(steps):
     # Sixteen, not eight: small one-job rooms (owner, 2026-11-28: decompose) mean more of them per module.
-    if not isinstance(steps, list) or not 2 <= len(steps) <= 16:
-        raise ValueError('A skill frontier requires 2–16 reviewed steps')
+    if not isinstance(steps, list) or not 2 <= len(steps) <= 256:
+        raise ValueError('A skill frontier requires 2–256 reviewed steps')
     keys = {'id', 'source_heading', 'mission', 'inputs', 'depends_on', 'outputs', 'checks'}
     graph = {}
     for step in steps:

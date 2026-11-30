@@ -93,6 +93,20 @@ def _validate_owner_answers(by_id, order, answers):
             raise ValueError("Owner answer was submitted before its prerequisites")
 
 
+_CHALLENGE_VERDICTS = ("fits_evidence", "unresolved_dependency", "does_not_fit_evidence", "unsure")
+_CHALLENGE_PAGE = (
+    "Check the proposed answer against the question and its prerequisites. First write problem: the open "
+    "dependency or the mismatch you found, or \"none found\". Then challenge_verdict, one label: "
+    "fits_evidence = the question's own words support the proposal and nothing it depends on is open; "
+    "unresolved_dependency = it depends on something not settled yet; does_not_fit_evidence = the question's "
+    "words point to another option; unsure = you cannot tell. Example, another subject: question \"The printer "
+    "only takes A4. Which paper size?\" proposal A4 -> {\"problem\": \"none found\", \"challenge_verdict\": "
+    "\"fits_evidence\"}; proposal Letter -> {\"problem\": \"the printer only takes A4\", \"challenge_verdict\": "
+    "\"does_not_fit_evidence\"}; question \"Which paper size for the printer we have not chosen yet?\" proposal "
+    "A4 -> {\"problem\": \"the printer is not chosen\", \"challenge_verdict\": \"unresolved_dependency\"}; "
+    "a question you cannot judge -> {\"problem\": \"cannot tell from the question\", \"challenge_verdict\": \"unsure\"}."
+)
+
 def _schema_for(phase, packet):
     if phase == "answer" and "evidence" in packet:
         return {
@@ -105,11 +119,14 @@ def _schema_for(phase, packet):
             },
         }
     if phase == "challenge":
+        # One label per reason, the reason written first (owner's room-page lessons, 29 Nov). Only
+        # "fits_evidence" settles a delegated question; every other answer holds it for the owner.
         return {
             "type": "object",
             "additionalProperties": False,
-            "required": ["accept", "reason"],
-            "properties": {"accept": {"type": "boolean"}, "reason": {"type": "string"}},
+            "required": ["problem", "challenge_verdict"],
+            "properties": {"problem": {"type": "string"},
+                           "challenge_verdict": {"type": "string", "enum": list(_CHALLENGE_VERDICTS)}},
         }
     return {
         "type": "object",
@@ -163,11 +180,12 @@ def _settle_question(question, packet, evidence, owner_answers, existing_asks, m
             return None, "Delegated choice needs review."
         review = _ask_model(models, alias, "challenge", {
             **packet, "options": question["options"], "proposal": proposal,
-            "instruction": "Find an unresolved dependency or a reason this choice does not fit the evidence.",
+            "instruction": _CHALLENGE_PAGE,
         })
-        if set(review) == {"accept", "reason"} and review["accept"] is True and _text(review["reason"], 600):
+        if (set(review) == {"problem", "challenge_verdict"} and review["challenge_verdict"] == "fits_evidence"
+                and _text(review["problem"], 600)):
             return {"answer": choice, "authority": "delegated_model",
-                    "reason": proposal["reason"], "challenge": review["reason"]}, None
+                    "reason": proposal["reason"], "challenge": review["problem"]}, None
         return None, "Delegated choice needs review."
     if qid in owner_answers:
         return {"answer": owner_answers[qid], "authority": "owner"}, None

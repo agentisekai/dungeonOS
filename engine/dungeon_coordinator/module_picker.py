@@ -211,11 +211,23 @@ def score(pieces, cards):
         if card['kind'] == 'kept path' and named != set(card['name_words']):
             shared = named = set()  # a kept path is for its own kind only: every word of the kind, or nothing
         bound = bind(card, pieces)
+        speaks = speaks_of(request, card)
+        # A request to write one of the pieces a writing module's card names (a memo, a report ...), with no size
+        # word, no notes in the message and none spoken of. Found 2026-11-29: the room gave such a memo request to
+        # the module on one lane and called it "none" on another. It is the module's kind of piece, so a script
+        # says so; the gate then asks for the notes and Fox writes it from the request alone if none come.
+        its_piece = (card['kind'] == 'module' and 'writ' in card['name_words'] and bool(shared - _NOT_A_PIECE)
+                     and bool(_WRITING_ASK.match(' '.join(request.lower().split()))) and not _SIZE_WORD.search(request.lower())
+                     and not any(value is not None for value in bound.values()) and not speaks)
         rows.append({'module_id': card['module_id'], 'kind': card['kind'], 'offered': card['offered'],
                      'score': len(shared) + len(named), 'shared': sorted(shared), 'bound': bound,
                      'all_bound': all(value is not None for value in bound.values()),
-                     'speaks_of_input': speaks_of(request, card), 'order': order})
+                     'speaks_of_input': speaks, 'asks_for_its_piece': its_piece, 'order': order})
     return sorted(rows, key=lambda row: (-row['score'], row['order']))
+
+
+_NOT_A_PIECE = frozenset({'writ', 'note', 'draft', 'edit', 'piec', 'someth'})  # words every writing request shares
+_SIZE_WORD = re.compile(r'\b(?:short|quick|brief|tiny|little|(?:one|two|three|four|five|\d+)[- ](?:line|sentence|word|paragraph)s?)\b')
 
 
 def named_module(text, cards):
@@ -247,6 +259,8 @@ def decide(rows, named=None):
         if top['score'] >= STRONG_SCORE and lead >= STRONG_MARGIN:
             # far ahead on its own words: its job, whether or not the file is here yet (the gate asks for the file)
             return {'route': 'rule', 'rule': 'strong', 'pick': top['module_id'], 'shortlist': [top['module_id']]}
+        if top.get('asks_for_its_piece') and top['score'] >= CLEAR_SCORE and ahead:
+            return {'route': 'rule', 'rule': 'its-piece', 'pick': top['module_id'], 'shortlist': [top['module_id']]}
     close = [row['module_id'] for row in offered if row['score'] >= 2][:SHORTLIST] or [row['module_id'] for row in offered[:2]]
     return {'route': 'room', 'rule': '', 'pick': None, 'shortlist': close}
 

@@ -51,7 +51,7 @@ def _required_fields(fields):
 
 
 def _shape(shape):
-    if not isinstance(shape, dict) or set(shape) - {'type', 'required', 'arrays'}:
+    if not isinstance(shape, dict) or set(shape) - {'type', 'required', 'arrays', 'one_of', 'id_arrays', 'closed'}:
         raise ValueError('Output shape supports only type, required field names and which of them are arrays')
     kind = shape.get('type')
     if not isinstance(kind, str) or kind not in _ROOT_TYPES:
@@ -65,6 +65,32 @@ def _shape(shape):
                 or not set(arrays) <= set(result.get('required', []))):
             raise ValueError('Array fields must be distinct required field names')
         result['arrays'] = list(arrays)
+    # forced answers (setting `forced_answers`): what the room's own lock allows, nothing about the right answer
+    if 'one_of' in shape or 'id_arrays' in shape or 'closed' in shape:
+        if kind != 'object':
+            raise ValueError('Only object shapes can force a field')
+        one_of, id_arrays = shape.get('one_of', {}), shape.get('id_arrays', {})
+        if (not isinstance(one_of, dict) or not isinstance(id_arrays, dict) or len(one_of) + len(id_arrays) > 8
+                or set(one_of) & set(id_arrays) or shape.get('closed', False) not in (True, False)):
+            raise ValueError('Forced fields must be a few distinct field names')
+        for key, allowed in one_of.items():
+            if (not isinstance(key, str) or not 1 <= len(key) <= 160 or not isinstance(allowed, list)
+                    or not 1 <= len(allowed) <= 32 or any(not isinstance(a, str) or len(a) > 200 for a in allowed)):
+                raise ValueError('A forced label field needs 1 to 32 allowed text labels')
+        for key, spec in id_arrays.items():
+            if (not isinstance(key, str) or not 1 <= len(key) <= 160 or not isinstance(spec, dict) or set(spec) - {'min'} != {'ids', 'max'}
+                    or spec.get('min', 1) not in (0, 1)
+                    or not isinstance(spec['ids'], list) or not 1 <= len(spec['ids']) <= 512
+                    or any(not isinstance(i, str) or not 1 <= len(i) <= 64 for i in spec['ids'])
+                    or type(spec['max']) is not int or not 1 <= spec['max'] <= 1000):
+                raise ValueError('A forced id field needs 1 to 512 ids and a max')
+        if one_of:
+            result['one_of'] = {key: list(allowed) for key, allowed in one_of.items()}
+        if id_arrays:
+            result['id_arrays'] = {key: {'ids': list(spec['ids']), 'max': spec['max'], **({'min': 0} if spec.get('min', 1) == 0 else {})}
+                                   for key, spec in id_arrays.items()}
+        if shape.get('closed'):
+            result['closed'] = True
     return result
 
 
@@ -96,7 +122,7 @@ def artifact_schema(outputs, output_shapes=None):
                          if path.lower().endswith('.json') else {'type': 'string', 'minLength': 1})
                   for path in outputs}
     for path, shape in shapes.items():
-        properties[path] = {key: value for key, value in shape.items() if key != 'arrays'}
+        properties[path] = {key: value for key, value in shape.items() if key in ('type', 'required')}
         if shape['type'] == 'object':
             properties[path]['additionalProperties'] = True
             # A named array is typed and bounded. Left as {} the grammar lets a model run on until its
@@ -105,6 +131,13 @@ def artifact_schema(outputs, output_shapes=None):
                 key: ({'type': 'array', 'items': {'type': 'object'}, 'maxItems': MAX_ARRAY_ITEMS}
                       if key in shape.get('arrays', ()) else {})
                 for key in shape.get('required', [])}
+            for key, allowed in shape.get('one_of', {}).items():
+                properties[path]['properties'][key] = {'type': 'string', 'enum': list(allowed)}
+            for key, spec in shape.get('id_arrays', {}).items():
+                properties[path]['properties'][key] = {'type': 'array', 'items': {'type': 'string', 'enum': list(spec['ids'])},
+                                                       'minItems': spec.get('min', 1), 'maxItems': min(spec['max'], len(spec['ids']))}
+            if shape.get('closed'):
+                properties[path]['additionalProperties'] = False
     return {'type': 'object', 'properties': {
         'files': {'type': 'object', 'properties': properties,
                   'required': list(outputs), 'additionalProperties': False}},

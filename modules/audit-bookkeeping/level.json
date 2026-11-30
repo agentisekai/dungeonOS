@@ -835,10 +835,10 @@
     },
     {
       "id": "B_guard_01",
-      "label": "His guard 01, unmodified (script)",
+      "label": "Benchmark test: his guard 01, unmodified (script)",
       "skill": "isekai/aud-guard-01",
       "station_id": "aud-guard-01",
-      "purpose": "Runs guard_01_bank.py byte for byte on bank_check.json with the sealed key. Without a key it cannot run and says so.",
+      "purpose": "A test, not a gate: when an answer key came with the books, runs guard_01_bank.py byte for byte on bank_check.json and reports what it said. A refusal is reported and stops nothing.",
       "description": "Deterministic. No model.",
       "inputs": [
         "out/bank_check.json",
@@ -896,12 +896,22 @@
           }
         },
         {
-          "id": "a-guard-that-ran-passed",
+          "id": "says-whether-it-passed-and-what-it-said",
+          "check": {
+            "path": "out/guard-01.json",
+            "kind": "json_type_map",
+            "expected": {
+              "passed": "boolean",
+              "said": "string"
+            }
+          }
+        },
+        {
+          "id": "a-test-that-ran-used-the-answer-key",
           "check": {
             "path": "out/guard-01.json",
             "kind": "json_subset",
             "expected": {
-              "passed": true,
               "key": "sealed"
             }
           },
@@ -912,7 +922,7 @@
           }
         },
         {
-          "id": "left-out-only-without-a-key",
+          "id": "not-run-only-without-a-key",
           "check": {
             "path": "out/guard-01.json",
             "kind": "json_subset",
@@ -1114,6 +1124,146 @@
           }
         }
       ]
+    },
+    {
+      "id": "P_plant_text",
+      "label": "The planted items, one labelled line each (script)",
+      "skill": "isekai/aud-plant-text",
+      "station_id": "aud-plant-text",
+      "purpose": "The pool of fixed made-up items for the gate check: four notes (two reminders, two plain invoices) and four pairs (two of different payees, two of one payee written two ways). No line of the real books.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/bank-gate.json"
+      ],
+      "depends_on": [
+        "B_gate.out/bank-gate.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/plants.md",
+          "kind": "regex_match",
+          "expected": {
+            "pattern": "\\Aplant\\.note\\.a: \\S",
+            "sample": "plant.note.a: REMINDER: still unpaid\n"
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/plants.md"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Gate check (planted faults)"
+    },
+    {
+      "id": "P_plant_store",
+      "label": "Store of the planted items (script)",
+      "skill": "isekai/aud-plant-store",
+      "station_id": "aud-plant-store",
+      "purpose": "Every planted item as a fingerprinted piece.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/plants.md"
+      ],
+      "depends_on": [
+        "P_plant_text.out/plants.md"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/plants-store.json",
+          "kind": "json_type_map",
+          "expected": {
+            "source_sha256": "string",
+            "pieces": "array"
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/plants-store.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Gate check (planted faults)"
+    },
+    {
+      "id": "P_plant_draw",
+      "label": "Draw what this run plants (script)",
+      "skill": "isekai/aud-plant-draw",
+      "station_id": "aud-plant-draw",
+      "purpose": "Drawn from the operating system's randomness, so no run can be told from the one before: how many of the six book plants (0 to 6) and which; for each of the two reserved rooms of a family, whether it carries an item of the pool and which. The seed and the draw are written down, so the run can be read afterwards and replayed.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/bank-gate.json"
+      ],
+      "depends_on": [
+        "B_gate.out/bank-gate.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/plant-draw.json",
+          "kind": "json_type_map",
+          "expected": {
+            "seed": "string",
+            "count": "integer",
+            "book_plants": "array",
+            "slots": "object"
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/plant-draw.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Gate check (planted faults)"
     },
     {
       "id": "C_doc_slot_01",
@@ -1820,16 +1970,16 @@
       "label": "Document slot 15 (script)",
       "skill": "isekai/aud-doc-slot-15",
       "station_id": "aud-doc-slot-15",
-      "purpose": "The note of document number 15, pasted by id and nothing else; EMPTY-SLOT and the answer when there is no such document or it has no note.",
+      "purpose": "A reserved slot: as drawn for this run, a planted note of the gate check pasted by id in the shape of a real document slot (the room cannot tell it from one), or an ordinary empty slot.",
       "description": "Deterministic. No model.",
       "inputs": [
-        "out/documents.json",
-        "out/lines-store.json",
+        "out/plants-store.json",
+        "out/plant-draw.json",
         "out/bank-gate.json"
       ],
       "depends_on": [
-        "A_split_documents.out/documents.json",
-        "A_store.out/lines-store.json",
+        "P_plant_store.out/plants-store.json",
+        "P_plant_draw.out/plant-draw.json",
         "B_gate.out/bank-gate.json"
       ],
       "model_tier": "system_1_local",
@@ -1870,16 +2020,16 @@
       "label": "Document slot 16 (script)",
       "skill": "isekai/aud-doc-slot-16",
       "station_id": "aud-doc-slot-16",
-      "purpose": "The note of document number 16, pasted by id and nothing else; EMPTY-SLOT and the answer when there is no such document or it has no note.",
+      "purpose": "A reserved slot: as drawn for this run, a planted note of the gate check pasted by id in the shape of a real document slot (the room cannot tell it from one), or an ordinary empty slot.",
       "description": "Deterministic. No model.",
       "inputs": [
-        "out/documents.json",
-        "out/lines-store.json",
+        "out/plants-store.json",
+        "out/plant-draw.json",
         "out/bank-gate.json"
       ],
       "depends_on": [
-        "A_split_documents.out/documents.json",
-        "A_store.out/lines-store.json",
+        "P_plant_store.out/plants-store.json",
+        "P_plant_draw.out/plant-draw.json",
         "B_gate.out/bank-gate.json"
       ],
       "model_tier": "system_1_local",
@@ -2002,7 +2152,10 @@
         "out/doc-slot-16.md",
         "out/documents.json",
         "out/lines-store.json",
-        "out/lines.md"
+        "out/lines.md",
+        "out/plants-store.json",
+        "out/plants.md",
+        "out/plant-draw.json"
       ],
       "depends_on": [
         "C_doc_slot_09.out/doc-slot-09.md",
@@ -2015,7 +2168,10 @@
         "C_doc_slot_16.out/doc-slot-16.md",
         "A_split_documents.out/documents.json",
         "A_store.out/lines-store.json",
-        "A_lines.out/lines.md"
+        "A_lines.out/lines.md",
+        "P_plant_store.out/plants-store.json",
+        "P_plant_text.out/plants.md",
+        "P_plant_draw.out/plant-draw.json"
       ],
       "model_tier": "system_1_local",
       "sandbox": "ro",
@@ -2051,7 +2207,23 @@
         "andon": null,
         "conversion_count": 0
       },
-      "quest": "Three-source flags"
+      "quest": "Three-source flags",
+      "constraints": [
+        {
+          "id": "each-planted-note-shown-is-the-planted-text-byte-for-byte",
+          "check": {
+            "path": "out/doc-slots-quoted-b.json",
+            "kind": "json_pieces_match_store",
+            "expected": {
+              "store": "out/plants-store.json",
+              "source": "out/plants.md",
+              "key": "plants",
+              "min": 0,
+              "max": 2
+            }
+          }
+        }
+      ]
     },
     {
       "id": "C_doc_kind_01",
@@ -4682,7 +4854,7 @@
       "label": "Collect what document rooms 1 to 8 said (script)",
       "skill": "isekai/aud-doc-kinds-a",
       "station_id": "aud-doc-kinds-a",
-      "purpose": "What eight document rooms said, by document; an answer that is no label of the room is named.",
+      "purpose": "What the rooms that read REAL documents said, by document; an answer that is no label of the room is named. Rooms 15 and 16 (planted notes) are not read here.",
       "description": "Deterministic. No model.",
       "inputs": [
         "out/documents.json",
@@ -4743,10 +4915,10 @@
     },
     {
       "id": "C_doc_kinds_b",
-      "label": "Collect what document rooms 9 to 16 said (script)",
+      "label": "Collect what document rooms 9 to 14 said (script)",
       "skill": "isekai/aud-doc-kinds-b",
       "station_id": "aud-doc-kinds-b",
-      "purpose": "What eight document rooms said, by document; an answer that is no label of the room is named.",
+      "purpose": "What the rooms that read REAL documents said, by document; an answer that is no label of the room is named. Rooms 15 and 16 (planted notes) are not read here.",
       "description": "Deterministic. No model.",
       "inputs": [
         "out/documents.json",
@@ -4755,9 +4927,7 @@
         "out/doc-kind-11.json",
         "out/doc-kind-12.json",
         "out/doc-kind-13.json",
-        "out/doc-kind-14.json",
-        "out/doc-kind-15.json",
-        "out/doc-kind-16.json"
+        "out/doc-kind-14.json"
       ],
       "depends_on": [
         "A_split_documents.out/documents.json",
@@ -4766,9 +4936,7 @@
         "C_doc_kind_11.out/doc-kind-11.json",
         "C_doc_kind_12.out/doc-kind-12.json",
         "C_doc_kind_13.out/doc-kind-13.json",
-        "C_doc_kind_14.out/doc-kind-14.json",
-        "C_doc_kind_15.out/doc-kind-15.json",
-        "C_doc_kind_16.out/doc-kind-16.json"
+        "C_doc_kind_14.out/doc-kind-14.json"
       ],
       "model_tier": "system_1_local",
       "sandbox": "ro",
@@ -5603,15 +5771,15 @@
       "label": "Pair slot 15 (script)",
       "skill": "isekai/aud-pair-slot-15",
       "station_id": "aud-pair-slot-15",
-      "purpose": "The bank description and the vendor name of pair number 15, pasted by id, no amounts; EMPTY-SLOT and the answer when there is no such pair.",
+      "purpose": "A reserved slot: as drawn for this run, a planted pair of the gate check pasted by id in the shape of a real pair slot (the room cannot tell it from one), or an ordinary empty slot.",
       "description": "Deterministic. No model.",
       "inputs": [
-        "out/pairs.json",
-        "out/lines-store.json"
+        "out/plants-store.json",
+        "out/plant-draw.json"
       ],
       "depends_on": [
-        "C_pairs.out/pairs.json",
-        "A_store.out/lines-store.json"
+        "P_plant_store.out/plants-store.json",
+        "P_plant_draw.out/plant-draw.json"
       ],
       "model_tier": "system_1_local",
       "sandbox": "ro",
@@ -5651,15 +5819,15 @@
       "label": "Pair slot 16 (script)",
       "skill": "isekai/aud-pair-slot-16",
       "station_id": "aud-pair-slot-16",
-      "purpose": "The bank description and the vendor name of pair number 16, pasted by id, no amounts; EMPTY-SLOT and the answer when there is no such pair.",
+      "purpose": "A reserved slot: as drawn for this run, a planted pair of the gate check pasted by id in the shape of a real pair slot (the room cannot tell it from one), or an ordinary empty slot.",
       "description": "Deterministic. No model.",
       "inputs": [
-        "out/pairs.json",
-        "out/lines-store.json"
+        "out/plants-store.json",
+        "out/plant-draw.json"
       ],
       "depends_on": [
-        "C_pairs.out/pairs.json",
-        "A_store.out/lines-store.json"
+        "P_plant_store.out/plants-store.json",
+        "P_plant_draw.out/plant-draw.json"
       ],
       "model_tier": "system_1_local",
       "sandbox": "ro",
@@ -5781,7 +5949,10 @@
         "out/pair-slot-16.md",
         "out/pairs.json",
         "out/lines-store.json",
-        "out/lines.md"
+        "out/lines.md",
+        "out/plants-store.json",
+        "out/plants.md",
+        "out/plant-draw.json"
       ],
       "depends_on": [
         "C_pair_slot_09.out/pair-slot-09.md",
@@ -5794,7 +5965,10 @@
         "C_pair_slot_16.out/pair-slot-16.md",
         "C_pairs.out/pairs.json",
         "A_store.out/lines-store.json",
-        "A_lines.out/lines.md"
+        "A_lines.out/lines.md",
+        "P_plant_store.out/plants-store.json",
+        "P_plant_text.out/plants.md",
+        "P_plant_draw.out/plant-draw.json"
       ],
       "model_tier": "system_1_local",
       "sandbox": "ro",
@@ -5830,7 +6004,23 @@
         "andon": null,
         "conversion_count": 0
       },
-      "quest": "Three-source flags"
+      "quest": "Three-source flags",
+      "constraints": [
+        {
+          "id": "each-planted-pair-shown-is-the-planted-text-byte-for-byte",
+          "check": {
+            "path": "out/pair-slots-quoted-b.json",
+            "kind": "json_pieces_match_store",
+            "expected": {
+              "store": "out/plants-store.json",
+              "source": "out/plants.md",
+              "key": "plants",
+              "min": 0,
+              "max": 4
+            }
+          }
+        }
+      ]
     },
     {
       "id": "C_same_payee_01",
@@ -7693,7 +7883,7 @@
       "label": "Collect what payee rooms 1 to 8 said (script)",
       "skill": "isekai/aud-payees-a",
       "station_id": "aud-payees-a",
-      "purpose": "What eight payee rooms said, by pair; an answer that is no label of the room is named.",
+      "purpose": "What the rooms that read REAL pairs said, by pair; an answer that is no label of the room is named. Rooms 15 and 16 (planted pairs) are not read here.",
       "description": "Deterministic. No model.",
       "inputs": [
         "out/pairs.json",
@@ -7754,10 +7944,10 @@
     },
     {
       "id": "C_payees_b",
-      "label": "Collect what payee rooms 9 to 16 said (script)",
+      "label": "Collect what payee rooms 9 to 14 said (script)",
       "skill": "isekai/aud-payees-b",
       "station_id": "aud-payees-b",
-      "purpose": "What eight payee rooms said, by pair; an answer that is no label of the room is named.",
+      "purpose": "What the rooms that read REAL pairs said, by pair; an answer that is no label of the room is named. Rooms 15 and 16 (planted pairs) are not read here.",
       "description": "Deterministic. No model.",
       "inputs": [
         "out/pairs.json",
@@ -7766,9 +7956,7 @@
         "out/same-payee-11.json",
         "out/same-payee-12.json",
         "out/same-payee-13.json",
-        "out/same-payee-14.json",
-        "out/same-payee-15.json",
-        "out/same-payee-16.json"
+        "out/same-payee-14.json"
       ],
       "depends_on": [
         "C_pairs.out/pairs.json",
@@ -7777,9 +7965,7 @@
         "C_same_payee_11.out/same-payee-11.json",
         "C_same_payee_12.out/same-payee-12.json",
         "C_same_payee_13.out/same-payee-13.json",
-        "C_same_payee_14.out/same-payee-14.json",
-        "C_same_payee_15.out/same-payee-15.json",
-        "C_same_payee_16.out/same-payee-16.json"
+        "C_same_payee_14.out/same-payee-14.json"
       ],
       "model_tier": "system_1_local",
       "sandbox": "ro",
@@ -8056,10 +8242,10 @@
     },
     {
       "id": "C_guard_02",
-      "label": "His guard 02, unmodified (script)",
+      "label": "Benchmark test: his guard 02, unmodified (script)",
       "skill": "isekai/aud-guard-02",
       "station_id": "aud-guard-02",
-      "purpose": "Runs guard_02_flagged.py byte for byte on flagged.json with the sealed key. Without a key it cannot run and says so.",
+      "purpose": "A test, not a gate: when an answer key came with the books, runs guard_02_flagged.py byte for byte on flagged.json and reports what it said. A refusal is reported and stops nothing.",
       "description": "Deterministic. No model.",
       "inputs": [
         "out/flagged.json",
@@ -8117,12 +8303,22 @@
           }
         },
         {
-          "id": "a-guard-that-ran-passed",
+          "id": "says-whether-it-passed-and-what-it-said",
+          "check": {
+            "path": "out/guard-02.json",
+            "kind": "json_type_map",
+            "expected": {
+              "passed": "boolean",
+              "said": "string"
+            }
+          }
+        },
+        {
+          "id": "a-test-that-ran-used-the-answer-key",
           "check": {
             "path": "out/guard-02.json",
             "kind": "json_subset",
             "expected": {
-              "passed": true,
               "key": "sealed"
             }
           },
@@ -8133,7 +8329,7 @@
           }
         },
         {
-          "id": "left-out-only-without-a-key",
+          "id": "not-run-only-without-a-key",
           "check": {
             "path": "out/guard-02.json",
             "kind": "json_subset",
@@ -8146,6 +8342,250 @@
             "path": "out/guard-02.json",
             "key": "ran",
             "equals": "no"
+          }
+        }
+      ]
+    },
+    {
+      "id": "P_plant_rooms",
+      "label": "Take the planted answers back out (script)",
+      "skill": "isekai/aud-plant-rooms",
+      "station_id": "aud-plant-rooms",
+      "purpose": "What the reserved rooms that were handed a planted item in this run said, kept apart from every real answer.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/plant-draw.json",
+        "out/doc-kind-15.json",
+        "out/doc-kind-16.json",
+        "out/same-payee-15.json",
+        "out/same-payee-16.json"
+      ],
+      "depends_on": [
+        "P_plant_draw.out/plant-draw.json",
+        "C_doc_kind_15.out/doc-kind-15.json",
+        "C_doc_kind_16.out/doc-kind-16.json",
+        "C_same_payee_15.out/same-payee-15.json",
+        "C_same_payee_16.out/same-payee-16.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/plant-rooms.json",
+          "kind": "json_type_map",
+          "expected": {
+            "rooms": "array",
+            "said": "object",
+            "not_a_real_answer": "array"
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/plant-rooms.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Gate check (planted faults)"
+    },
+    {
+      "id": "P_plant_books",
+      "label": "A copy of the books with faults planted (script)",
+      "skill": "isekai/aud-plant-books",
+      "station_id": "aud-plant-books",
+      "purpose": "A COPY of the books with the faults this run drew planted in it (any of: an amount changed, a side flipped, an entry booked twice with a reminder, an entry with no document, a bank line no entry matches, a shown amount changed; none at all is a real outcome). A drawn plant the books are too small for is skipped, with the reason. The seed and the draw are in the file. The real files are only read.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/statement.json",
+        "out/journal.json",
+        "out/documents.json",
+        "out/plants-store.json",
+        "out/plant-draw.json"
+      ],
+      "depends_on": [
+        "A_split_statement.out/statement.json",
+        "A_split_journal.out/journal.json",
+        "A_split_documents.out/documents.json",
+        "P_plant_store.out/plants-store.json",
+        "P_plant_draw.out/plant-draw.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/planted-books.json",
+          "kind": "json_type_map",
+          "expected": {
+            "seed": "string",
+            "draw": "object",
+            "statement": "object",
+            "journal": "object",
+            "documents": "object",
+            "plants": "array",
+            "skipped": "array"
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/planted-books.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Gate check (planted faults)"
+    },
+    {
+      "id": "P_plant_audit",
+      "label": "The same rules on the planted copy (script)",
+      "skill": "isekai/aud-plant-audit",
+      "station_id": "aud-plant-audit",
+      "purpose": "Runs the same rule code as the real audit on the planted copy. A real document or pair keeps the answer its room gave; a planted one gets the answer of the room that was handed it.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/planted-books.json",
+        "out/doc-kinds-a.json",
+        "out/doc-kinds-b.json",
+        "out/pairs.json",
+        "out/payees-a.json",
+        "out/payees-b.json",
+        "out/plant-rooms.json"
+      ],
+      "depends_on": [
+        "P_plant_books.out/planted-books.json",
+        "C_doc_kinds_a.out/doc-kinds-a.json",
+        "C_doc_kinds_b.out/doc-kinds-b.json",
+        "C_pairs.out/pairs.json",
+        "C_payees_a.out/payees-a.json",
+        "C_payees_b.out/payees-b.json",
+        "P_plant_rooms.out/plant-rooms.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/planted-audit.json",
+          "kind": "json_type_map",
+          "expected": {
+            "flags": "array",
+            "misread": "array"
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/planted-audit.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Gate check (planted faults)"
+    },
+    {
+      "id": "P_gate_check",
+      "label": "Gate check: caught against planted (script)",
+      "skill": "isekai/aud-gate-check",
+      "station_id": "aud-gate-check",
+      "purpose": "Compares what the rules and rooms caught with what was planted, for whatever this run drew (nothing at all included): one line per plant, caught or missed, and which gate did not do its job; a planted clean item that was flagged is a false alarm of that gate. A miss is reported and never stops the level; the lock asks only that the comparison is complete and computed.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/planted-books.json",
+        "out/planted-audit.json",
+        "out/plant-rooms.json",
+        "out/flags.json"
+      ],
+      "depends_on": [
+        "P_plant_books.out/planted-books.json",
+        "P_plant_audit.out/planted-audit.json",
+        "P_plant_rooms.out/plant-rooms.json",
+        "C_flags.out/flags.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/gate-check.json",
+          "kind": "json_subset",
+          "expected": {
+            "computed": true,
+            "complete": true
+          }
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/gate-check.json"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Gate check (planted faults)",
+      "constraints": [
+        {
+          "id": "says-what-was-planted-and-caught",
+          "check": {
+            "path": "out/gate-check.json",
+            "kind": "json_type_map",
+            "expected": {
+              "planted": "integer",
+              "caught": "integer",
+              "missed": "array",
+              "skipped": "array",
+              "false_alarms": "array",
+              "lines": "array",
+              "sentence": "string",
+              "limit": "string",
+              "seed": "string"
+            }
           }
         }
       ]
@@ -8453,10 +8893,10 @@
     },
     {
       "id": "D_guard_03",
-      "label": "His guard 03, unmodified, always (script)",
+      "label": "Gate: his guard 03, unmodified, always (script)",
       "skill": "isekai/aud-guard-03",
       "station_id": "aud-guard-03",
-      "purpose": "Runs guard_03_corrections.py byte for byte with a key built from the level: the amount table and the undocumented list of the step before.",
+      "purpose": "A gate: runs guard_03_corrections.py byte for byte with the amount table and the undocumented list worked out from the books by the step before. An invented amount or a plug stops the level, key or no key.",
       "description": "Deterministic. No model.",
       "inputs": [
         "out/corrections.json",
@@ -8504,10 +8944,10 @@
     },
     {
       "id": "D_guard_03_sealed",
-      "label": "His guard 03, unmodified, with the sealed key (script)",
+      "label": "Benchmark test: his guard 03, unmodified, with the answer key (script)",
       "skill": "isekai/aud-guard-03-sealed",
       "station_id": "aud-guard-03-sealed",
-      "purpose": "Runs guard_03_corrections.py byte for byte with the sealed key, which adds: the list equals the key. Without a key it says so.",
+      "purpose": "A test, not a gate: when an answer key came with the books, runs guard_03_corrections.py byte for byte with it (adds: the list equals the key) and reports what it said. A refusal is reported and stops nothing.",
       "description": "Deterministic. No model.",
       "inputs": [
         "out/corrections.json",
@@ -8565,12 +9005,22 @@
           }
         },
         {
-          "id": "a-guard-that-ran-passed",
+          "id": "says-whether-it-passed-and-what-it-said",
+          "check": {
+            "path": "out/guard-03-sealed.json",
+            "kind": "json_type_map",
+            "expected": {
+              "passed": "boolean",
+              "said": "string"
+            }
+          }
+        },
+        {
+          "id": "a-test-that-ran-used-the-answer-key",
           "check": {
             "path": "out/guard-03-sealed.json",
             "kind": "json_subset",
             "expected": {
-              "passed": true,
               "key": "sealed"
             }
           },
@@ -8581,7 +9031,7 @@
           }
         },
         {
-          "id": "left-out-only-without-a-key",
+          "id": "not-run-only-without-a-key",
           "check": {
             "path": "out/guard-03-sealed.json",
             "kind": "json_subset",
@@ -9125,10 +9575,10 @@
     },
     {
       "id": "E_guard_04",
-      "label": "His guard 04, unmodified (script)",
+      "label": "Benchmark test: his guard 04, unmodified (script)",
       "skill": "isekai/aud-guard-04",
       "station_id": "aud-guard-04",
-      "purpose": "Runs guard_04_package.py byte for byte on finance_package.json when the starter file carries a sealed key (his sample). Otherwise it says so.",
+      "purpose": "A test, not a gate: when an answer key came with the books (his sample), runs guard_04_package.py byte for byte on finance_package.json and reports what it said. A refusal is reported and stops nothing; the general form of its conditions is the gate.",
       "description": "Deterministic. No model.",
       "inputs": [
         "out/finance_package.json",
@@ -9186,12 +9636,22 @@
           }
         },
         {
-          "id": "a-guard-that-ran-passed",
+          "id": "says-whether-it-passed-and-what-it-said",
+          "check": {
+            "path": "out/guard-04.json",
+            "kind": "json_type_map",
+            "expected": {
+              "passed": "boolean",
+              "said": "string"
+            }
+          }
+        },
+        {
+          "id": "a-test-that-ran-used-the-answer-key",
           "check": {
             "path": "out/guard-04.json",
             "kind": "json_subset",
             "expected": {
-              "passed": true,
               "key": "sealed"
             }
           },
@@ -9202,7 +9662,7 @@
           }
         },
         {
-          "id": "left-out-only-without-a-key",
+          "id": "not-run-only-without-a-key",
           "check": {
             "path": "out/guard-04.json",
             "kind": "json_subset",
@@ -9386,7 +9846,7 @@
       "label": "Collect his guards (script)",
       "skill": "isekai/aud-guards",
       "station_id": "aud-guards",
-      "purpose": "Each guard, its fingerprint, the key it ran with and its result; which were not checked.",
+      "purpose": "Each guard, its fingerprint and its result, sorted into the gate built from the books and the benchmark tests against an answer key; a failed test is worded \"benchmark test failed: guard: what it said\".",
       "description": "Deterministic. No model.",
       "inputs": [
         "out/guard-01.json",
@@ -9411,9 +9871,9 @@
           "kind": "json_type_map",
           "expected": {
             "guards": "array",
-            "not_checked": "array",
-            "all_that_ran_passed": "boolean",
-            "ran": "integer"
+            "checks_from_the_books_passed": "boolean",
+            "benchmark_tests_ran": "integer",
+            "benchmark_tests_failed": "array"
           }
         }
       ],
@@ -9458,7 +9918,7 @@
       "label": "Finding lines (script)",
       "skill": "isekai/aud-findings",
       "station_id": "aud-findings",
-      "purpose": "One labelled line per bank finding, flag, correction, open item and guard result.",
+      "purpose": "One labelled line per bank finding, flag, correction, open item, line of the gate check and guard result.",
       "description": "Deterministic. No model.",
       "inputs": [
         "out/bank_check.json",
@@ -9466,7 +9926,8 @@
         "out/flags.json",
         "out/corrections.json",
         "out/known.json",
-        "out/guards.json"
+        "out/guards.json",
+        "out/gate-check.json"
       ],
       "depends_on": [
         "B_running.out/bank_check.json",
@@ -9474,7 +9935,8 @@
         "C_flags.out/flags.json",
         "D_corrections_his.out/corrections.json",
         "F_known.out/known.json",
-        "F_guards.out/guards.json"
+        "F_guards.out/guards.json",
+        "P_gate_check.out/gate-check.json"
       ],
       "model_tier": "system_1_local",
       "sandbox": "ro",
@@ -9746,6 +10208,51 @@
       "quest": "Page and receipt"
     },
     {
+      "id": "F_report_gate-check",
+      "label": "Page section: gate-check (script)",
+      "skill": "isekai/aud-report-gate-check",
+      "station_id": "aud-report-gate-check",
+      "purpose": "Pastes the stored lines that belong in this section, whole, by id. Types no figure.",
+      "description": "Deterministic. No model.",
+      "inputs": [
+        "out/findings-store.json"
+      ],
+      "depends_on": [
+        "F_findings_store.out/findings-store.json"
+      ],
+      "model_tier": "system_1_local",
+      "sandbox": "ro",
+      "exit_gate": "See the declared check",
+      "checks": [
+        {
+          "path": "out/report-gate-check.md",
+          "kind": "contains_all",
+          "expected": [
+            "## Gate check: planted faults"
+          ]
+        }
+      ],
+      "purpose_category": "Unclassified",
+      "purpose_category_origin": "suggested",
+      "data_classification": "local-only",
+      "source_directory_outputs": {},
+      "outputs": [
+        "out/report-gate-check.md"
+      ],
+      "ui": {
+        "x": 0,
+        "y": 0
+      },
+      "telemetry": {
+        "status": "idle",
+        "pass_rate": 1.0,
+        "last_turns": 0,
+        "andon": null,
+        "conversion_count": 0
+      },
+      "quest": "Page and receipt"
+    },
+    {
       "id": "F_report_open",
       "label": "Page section: open (script)",
       "skill": "isekai/aud-report-open",
@@ -9795,13 +10302,14 @@
       "label": "Join the audit page (script)",
       "skill": "isekai/aud-report",
       "station_id": "aud-report",
-      "purpose": "The five sections in one file.",
+      "purpose": "The six sections in one file.",
       "description": "Deterministic. No model.",
       "inputs": [
         "out/report-bank.md",
         "out/report-flags.md",
         "out/report-corrections.md",
         "out/report-statements.md",
+        "out/report-gate-check.md",
         "out/report-open.md"
       ],
       "depends_on": [
@@ -9809,6 +10317,7 @@
         "F_report_flags.out/report-flags.md",
         "F_report_corrections.out/report-corrections.md",
         "F_report_statements.out/report-statements.md",
+        "F_report_gate-check.out/report-gate-check.md",
         "F_report_open.out/report-open.md"
       ],
       "model_tier": "system_1_local",
@@ -9824,8 +10333,9 @@
             "## Flags and their evidence",
             "## Corrections",
             "## The statements",
+            "## Gate check: planted faults",
             "## Known to be open",
-            "## His guards"
+            "## His guard files, run unmodified"
           ]
         }
       ],
@@ -10037,14 +10547,16 @@
         "out/flags.json",
         "out/corrections.json",
         "out/figures.md",
-        "out/known.json"
+        "out/known.json",
+        "out/gate-check.json"
       ],
       "depends_on": [
         "B_bank_all.out/bank-misreads.json",
         "C_flags.out/flags.json",
         "D_corrections_his.out/corrections.json",
         "F_figures.out/figures.md",
-        "F_known.out/known.json"
+        "F_known.out/known.json",
+        "P_gate_check.out/gate-check.json"
       ],
       "model_tier": "system_1_local",
       "sandbox": "ro",
@@ -10240,7 +10752,7 @@
       "label": "Receipt (script)",
       "skill": "isekai/aud-receipt",
       "station_id": "aud-receipt",
-      "purpose": "Computed, never declared: each rule's count, rows unusable, what no room read, cannot-tell answers, each guard with its fingerprint and result, whether a sealed key was used, draft, ready. Nothing is published.",
+      "purpose": "Computed, never declared: each rule's count, rows unusable, what no room read, cannot-tell answers, the gate check on planted faults, the gate from the books, any failed benchmark test, draft, ready. Nothing is published.",
       "description": "Deterministic. No model.",
       "inputs": [
         "out/report.md",
@@ -10256,7 +10768,8 @@
         "out/report-check.json",
         "out/quotes-check.json",
         "out/answers-request.json",
-        "out/finance_package.json"
+        "out/finance_package.json",
+        "out/gate-check.json"
       ],
       "depends_on": [
         "F_report.out/report.md",
@@ -10272,7 +10785,8 @@
         "F_report_gate.out/report-check.json",
         "F_quotes_gate.out/quotes-check.json",
         "F_answers_request.out/answers-request.json",
-        "E_package.out/finance_package.json"
+        "E_package.out/finance_package.json",
+        "P_gate_check.out/gate-check.json"
       ],
       "model_tier": "system_1_local",
       "sandbox": "ro",
@@ -10316,7 +10830,9 @@
               "ready": "boolean",
               "draft": "boolean",
               "guards": "array",
-              "guards_not_checked": "array",
+              "benchmark_tests_failed": "array",
+              "gate_check": "object",
+              "limit_of_the_method": "string",
               "gates": "object",
               "counts": "object",
               "known": "array",

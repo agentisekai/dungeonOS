@@ -35,6 +35,18 @@ def main():
     before = (call('board_list', {}) or {}).get('active_dungeon_id')
     for module in sorted(modules, key=lambda m: m['rooms']):
         pack = module['pack']
+        if module.get('kind') == 'grill':
+            if not only or only == pack:
+                try:
+                    listed = json.loads(urllib.request.urlopen(urllib.request.Request(url + '/api/grill/modules', headers={'X-Dungeon-Request': '1'}), timeout=20).read())
+                    there = pack in json.dumps(listed)
+                except Exception:  # noqa: BLE001
+                    there = False
+                report['modules'][pack] = {'name': module['name'], 'rooms': module['rooms'], 'installed': there, 'tested': there, 'kind': 'grill',
+                                           **({} if there else {'why': 'not listed by the engine as a Grill Me module'})}
+                report_path.write_text(json.dumps(report, indent=1))
+                print(f"  {module['name']}: " + ('listed as a Grill Me module (preview; it has no first-run Test of its own)' if there else 'NOT listed by the engine'), flush=True)
+            continue
         if only and pack != only:
             continue
         folder = app / 'modules' / pack

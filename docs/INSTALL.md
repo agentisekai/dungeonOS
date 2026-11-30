@@ -67,6 +67,7 @@ lists every setting with its default.
 | `planner_may_see` | `request` | What the planner is shown. Not wired in this preview: the planner sees the request text only |
 | `pathfinder`, `pathfinder_offer` | `on`, `true` | Pathfinder is offered when no module fits, says it is unfinished, and starts only on your yes. `pathfinder: off` removes it; `pathfinder_offer: false` lets it start by itself |
 | `front_door_picker`, `fox_small_just_answer`, `picker_kept_paths`, `front_door_choice_wait_sec` | `module`, `true`, `false`, 5 | How Fox picks a module, whether it answers a small question itself, whether paths Pathfinder kept are offered, and how long it waits for your choice |
+| `unobstructed_rooms`, `start_at_failed_room` | `all`, `true` | A refused room holds back only the rooms that depend on it, and a run can be continued from the room that failed |
 | `model_calls_at_once`, `standing_rooms`, `rooms_in_motion` | 2, 100, 4 | Speed settings. A module should be tested at the setting it is used at |
 | `work_folders` | one new folder | The only folders Fox may read and write |
 | `web_lookup_domains` | none | Domains Pathfinder's researcher may read. Empty: it stays off the web |
@@ -129,6 +130,9 @@ something that is not what you asked for.
 - Three finance modules are picked by Fox only when you name them; a small answer from Fox does not see earlier turns.
 - `planner_may_see`, an outside planner for Pathfinder, pairing machines from the console: settings or designs, not proven.
 - Making pictures is not part of this preview.
+- Grill Me (a question session that settles a plan) and its module To Tickets are a preview: To Tickets works on made-up
+  plans, its blockers are not always right on larger plans, and a reply can get stuck.
+- Continuing a refused normal-use run from the failed room is proven in tests only.
 
 ## What is in the box
 

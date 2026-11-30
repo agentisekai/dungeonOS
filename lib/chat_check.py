@@ -51,7 +51,7 @@ def main():
         first = round(time.time() - began, 1)
         said = str(reply.get('reply') or reply)
         later = []
-        if index == 1 and not off:  # give Pathfinder's first note time to arrive, without waiting for its whole run
+        if 'One moment' in said or (index == 1 and not off):  # Fox said it is still looking: wait for what it says next
             seen = len((http('/api/conversations/' + cid).get('messages') or []))
             while time.time() - began < 150:
                 time.sleep(5)

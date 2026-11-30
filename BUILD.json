@@ -1,6 +1,6 @@
 {
  "version": "0.1.0-preview.1",
- "engine_id": "fb46441a677e",
+ "engine_id": "1e1d0eec7f07",
  "python_version": "3.14.10",
  "modules": [
   {
@@ -62,12 +62,12 @@
    "pack": "client-profitability",
    "name": "Client Profitability",
    "level_id": "client_profitability_v1",
-   "rooms": 48,
+   "rooms": 49,
    "model_rooms": 6,
    "sample": "sample-tidewater-clients.json",
    "bind_as": "in/client-jobs.json",
    "third_party": true,
-   "register_output": "client profitability script rooms registered: 42"
+   "register_output": "client profitability script rooms registered: 43"
   },
   {
    "pack": "rea-investigation",
@@ -139,12 +139,12 @@
    "pack": "audit-bookkeeping",
    "name": "Audit & Bookkeeping",
    "level_id": "audit_bookkeeping_v1",
-   "rooms": 134,
+   "rooms": 142,
    "model_rooms": 33,
    "sample": "sample-books-made-up.json",
    "bind_as": "in/books.json",
    "third_party": false,
-   "register_output": "audit and bookkeeping script steps registered: 101"
+   "register_output": "audit and bookkeeping script steps registered: 109"
   },
   {
    "pack": "accounting-and-finance",
@@ -167,6 +167,14 @@
    "bind_as": "in/brief.md",
    "third_party": false,
    "register_output": "website script rooms registered: 71"
+  },
+  {
+   "pack": "to-tickets",
+   "name": "To Tickets",
+   "kind": "grill",
+   "rooms": 53,
+   "third_party": true,
+   "register_output": "to-tickets installed | 53 rooms (29 scripts) | worker local-main | planner local-main | restart the engine"
   }
  ],
  "modules_left_out": [],

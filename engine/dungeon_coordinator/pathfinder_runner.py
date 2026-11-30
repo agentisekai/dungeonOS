@@ -445,7 +445,7 @@ def run_pathfinder_dungeon(
     start_res = clone_fn(Path(base_repo), start_dst)
     start_dir, init_method = start_res if isinstance(start_res, tuple) else (Path(start_res), "custom")
 
-    state = PathfinderState(checkpoint_room_id="START", checkpoint_dir=start_dir, max_steps=max(1, min(int(max_steps), 32)))
+    state = PathfinderState(checkpoint_room_id="START", checkpoint_dir=start_dir, max_steps=max(1, min(int(max_steps), 513)))
     last_failure: str | None = None
     trace: list[dict[str, Any]] = []
     passed_path: list[str] = []
@@ -858,7 +858,10 @@ class PathfinderOrchestrator:
         try:
             from .artifact_shapes import output_shapes
             options = {'output_paths': tuple(room_cfg['outputs'])}
-            shapes = output_shapes(room_cfg.get('checks') or [], room_cfg['outputs'])
+            from .artifact_shapes import forced_answers_on
+            shapes = output_shapes(room_cfg.get('checks') or [], room_cfg['outputs'],
+                                   forced=({'inputs': dict(ctx_files), 'constraints': room_cfg.get('constraints') or []}
+                                           if forced_answers_on(self.service.config, alias) else None))
             if shapes:
                 options['output_shapes'] = shapes
             from .artifact_protocol import empty_slot_answer
@@ -961,7 +964,8 @@ class PathfinderOrchestrator:
             raise ValueError("Goal must contain 1-1400 bytes")
 
         run_id = f"pf_{uuid.uuid4().hex[:12]}"
-        max_steps = max(1, min(int(payload.get("max_steps", 12)), 24))
+        max_steps = max(1, min(int(payload.get("max_steps", 12)),
+                               513 if (skill_execution or {}).get("route") == "skill_frontier" else 24))
         room_checks_map = payload.get("room_checks") if isinstance(payload.get("room_checks"), dict) else {}
         rooms_by_id = self._build_rooms_index(board, room_checks_map)
         from .nemesis import Nemesis, build_plan

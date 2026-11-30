@@ -40,7 +40,7 @@ def _checkpoint(run, work_dir):
 def _declared(run):
     required = run.get('required_room_ids')
     completed = run.get('completed_rooms') or []
-    if not isinstance(required, list) or not 1 <= len(required) <= 32 or len(set(required)) != len(required):
+    if not isinstance(required, list) or not 1 <= len(required) <= 256 or len(set(required)) != len(required):
         raise ValueError('Scout delivery requires explicit unique required rooms')
     if not set(required).issubset(completed):
         raise ValueError('Required Scout rooms did not all complete')

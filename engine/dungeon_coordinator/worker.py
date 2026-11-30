@@ -343,6 +343,19 @@ def _script_gates(step, runner, *args):
     return getattr(script_gates, step)(runner, *args)
 
 
+def _unobstructed(step, runner, job, *args):
+    """Unobstructed rooms finish; start at the failed room (settings unobstructed_rooms, start_at_failed_room;
+    both absent: nothing here runs). See unobstructed.py."""
+    if step == 'begin':
+        if runner.config.get('unobstructed_rooms') not in ('test', 'all') and runner.config.get('start_at_failed_room') is not True:
+            runner.__dict__.get('_unobstructed', {}).pop(job.job_id, None)
+            return None
+    elif job.job_id not in runner.__dict__.get('_unobstructed', ()):
+        return None
+    from . import unobstructed
+    return getattr(unobstructed, step)(runner, job, *args)
+
+
 class ModelRoomRunner:
     def __init__(self, config, store, *, models=None, conversions=None):
         self.config, self.store = config, store
@@ -459,13 +472,18 @@ class ModelRoomRunner:
 
         _level_store('begin', self, job.job_id, job, cards)
         _script_gates('begin', self, job, cards, modes, stations, expected_stations)
+        unobstructed = _unobstructed('begin', self, job, cards, modes, stations, routes, roles, done)
+        if unobstructed is not None:
+            done, execute = unobstructed.done, unobstructed.wrap(execute)
         dispatcher = MissionDispatcher(executor_fn=execute, guard_fn=lambda _cmd, _cwd: (True, 'offline gate receipt'),
                                        max_workers=self._wave_workers())
         try:
-            report = dispatcher.dispatch(cards, completed_results=done, checkpoint_fn=checkpoint)
+            report = dispatcher.dispatch(cards, completed_results=done, checkpoint_fn=checkpoint,
+                                         **(_unobstructed('dispatch', self, job) or {}))
         finally:
             _level_store('finish', self, job.job_id)
-        return AttestedReport(report, self.fingerprints(cards, report.results))
+        attested = AttestedReport(report, self.fingerprints(cards, report.results))
+        return _unobstructed('report', self, job, cards, attested) or attested
 
     def _wave_workers(self):
         """How many rooms of one wave run at once. One unless the owner's settings say otherwise."""
@@ -575,7 +593,9 @@ class ModelRoomRunner:
                 if self.privacy_context is None:
                     raise ValueError('External AI requires a trusted run privacy issuer')
                 options['privacy_context'] = self.privacy_context(job_id, card, alias, attempt, classification, user_parts)
-        shapes = pinned_output_shapes(card, expected_guards, scope_io)
+        from .artifact_shapes import forced_answers_on
+        forced = forced_answers_on(self.config, alias)
+        shapes = pinned_output_shapes(card, expected_guards, scope_io, forced_inputs=dict(inputs) if forced else None)
         if shapes:
             options['output_shapes'] = shapes
         from .artifact_protocol import empty_slot_answer
@@ -585,6 +605,24 @@ class ModelRoomRunner:
             event = {'model': 'script:empty-slot', 'alias': alias, 'soul': role, 'text': slot, 'latency_ms': 0.0}
         else:
             event = self.models.generate(alias, role, prompt, **options)
+        if forced:
+            from .artifact_shapes import outside_forced, ask_again_times
+            asked_again = 0
+            while slot is None and asked_again < ask_again_times(self.config):
+                why = outside_forced(event.get('text'), shapes)
+                if not why:
+                    break
+                asked_again += 1
+                self.log(job_id, {'room_id': card.room_id, 'event': 'forced_answer_asked_again', 'time': asked_again, 'why': why[:300],
+                                  'latency_ms': event.get('latency_ms')})
+                again = render_room_message(room_message_parts(mission, inputs, scope_io['outputs'], why, decode_json=external))
+                if len(again.encode()) > self.config['max_input_bytes']:
+                    break
+                event = self.models.generate(alias, role, again, **options)
+            event['forced_answers'] = sorted({k for s in (shapes or {}).values() for k in ('one_of', 'id_arrays', 'closed') if k in s})
+            if asked_again:
+                event['forced_asked_again'] = asked_again
+                event['forced_still_outside'] = bool(outside_forced(event.get('text'), shapes))
         files = decode_files(event.pop('text'), tuple(scope_io['outputs']))
         event_model = event['model']
         self.log(job_id, {'room_id': card.room_id, 'event': 'model_completed', 'input_hashes': {n: hashlib.sha256(b).hexdigest() for n, b in inputs}, **event})

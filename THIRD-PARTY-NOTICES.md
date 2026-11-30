@@ -119,6 +119,10 @@ It is used only by the privacy filter, to find names before anything leaves the 
 - **Audit & Bookkeeping**: see `modules/audit-bookkeeping/CREDITS.md`.
 - **Accounting & Finance**: see `modules/accounting-and-finance/CREDITS.md`.
 - **Web Site Builder**: see `modules/web-site-builder/CREDITS.md`.
+- **To Tickets**: see `modules/to-tickets/CREDITS.md`.
+
+To Tickets is built from the `to-tickets` skill by Matt Pocock (MIT); the skill and its licence are in
+`modules/to-tickets/pack-install/source/`.
 
 ## Fetched by setup, not carried here
 

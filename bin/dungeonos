@@ -17,6 +17,13 @@ case "$cmd" in
 
   apply)  # settings.json -> engine configuration and systemd units
     "$PY" "$APP/lib/apply_settings.py" "$HOME_DIR" | { [ "${1:-}" = --quiet ] && cat >/dev/null || cat; }
+    # modules that bind themselves (Grill Me's downstream modules): their own install step, against this install
+    for step in "$APP"/modules/*/pack-install/install.py; do
+      [ -f "$step" ] || continue
+      PLANNER=$(get pathfinder_planner_model ""); ROOM=$(get room_model local-main)
+      ( cd "$(dirname "$step")" && PYTHONDONTWRITEBYTECODE=1 "$PY" install.py "$APP/engine" "$HOME_DIR/data/config/config.json" "$ROOM" "${PLANNER:-$ROOM}" >/dev/null ) \
+        || echo "note: $(basename "$(dirname "$(dirname "$step")")") could not be bound; see its pack-install folder"
+    done
     for unit in $(units); do sudo install -m 644 "$HOME_DIR/data/units/$unit" "/etc/systemd/system/$unit"; done
     # a link that is no longer in the settings goes away
     for old in /etc/systemd/system/"$SERVICE"-model-link-*.service; do

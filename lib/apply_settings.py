@@ -48,6 +48,8 @@ DEFAULTS = {
     'picker_kept_paths': False,    # True: paths Pathfinder kept are offered as modules
     'front_door_choice_wait_sec': 5,  # how long Fox waits for your choice before it takes the obvious next step
     'harness_identity': 'stations_code_only',  # installing a module does not un-test the others
+    'unobstructed_rooms': 'all',   # a refused room holds back only what depends on it: "all" runs, "test" runs only, or "" (stop at once)
+    'start_at_failed_room': True,  # a run can be continued from the room that failed
     'pathfinder_label': 'Pathfinder is an unfinished alpha: it may fail or build something that is not right. Check what it makes; anything it saves is untested.',
     'web_lookup_domains': [],      # domains the Pathfinder researcher may read; empty keeps it off the web
     'console_hosts': [],           # the tailnet names of this machine the console answers to (behind `tailscale serve`)
@@ -158,6 +160,10 @@ def build(home, settings, user):
         'pathfinder_label': str(settings['pathfinder_label']),
         'front_door_no_module': 'path',
     }
+    if settings.get('unobstructed_rooms'):
+        config['unobstructed_rooms'] = str(settings['unobstructed_rooms'])
+    if settings.get('start_at_failed_room') is True:
+        config['start_at_failed_room'] = True
     config['models'].update({str(name): dict(route) for name, route in extra.items()})
     if planner:
         config['path_planner_model'] = planner

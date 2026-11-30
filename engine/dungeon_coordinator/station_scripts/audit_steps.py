@@ -36,9 +36,37 @@ import zlib
 from decimal import Decimal
 from pathlib import Path
 
-DOC_SLOTS = 16      # documents that get a room; the same numbers as in spec.py
-PAIR_SLOTS = 16     # (bank line, entry) pairs that get a room
+DOC_SLOTS = 16      # document rooms; the same numbers as in spec.py
+PAIR_SLOTS = 16     # (bank line, entry) pair rooms
+REAL_DOC_SLOTS = 14     # rooms 1 to 14 hold real documents; 15 and 16 hold the planted notes of the gate check
+REAL_PAIR_SLOTS = 14    # rooms 1 to 14 hold real pairs; 15 and 16 hold the planted pairs
 HALF = 8
+# The planted items of the gate check: fixed made-up text, no line of the real books. A room is handed a planted
+# item in the same shape as a real one and cannot tell them apart. Which items a run carries, in which of the two
+# reserved rooms of a family, and whether a reserved room carries anything at all, is drawn afresh in every run.
+PLANT_LINES = (('plant.note.a', 'REMINDER: second notice, this invoice is still unpaid (it was booked before)'),
+               ('plant.note.b', 'Final notice: the invoice sent last month has not been paid'),
+               ('plant.note.c', 'Invoice for one box of floor tiles'),
+               ('plant.note.d', 'Invoice for hire of a ladder, one week'),
+               ('plant.bank.a', 'CARD NORTHWICK BAKERY'),
+               ('plant.bank.b', 'ACH DEBIT HARROWFIELD TYRES'),
+               ('plant.bank.c', 'ACH DEBIT WILLOWMERE PLUMB SUP'),
+               ('plant.bank.d', 'CHK LARKSPUR SIGN WRTRS'),
+               ('plant.vendor.a', 'Willowmere Plumbing Supplies'),
+               ('plant.vendor.b', 'Larkspur Sign Writers'))
+# item: (a fault the room must see, or a clean item it must leave alone; the right label; what it is, for the page)
+DOC_POOL = {'plant.note.a': ('fault', 'reminder-of-earlier-invoice', 'a reminder note'),
+            'plant.note.b': ('fault', 'reminder-of-earlier-invoice', 'a final-notice note'),
+            'plant.note.c': ('clean', 'invoice', 'a plain invoice note'),
+            'plant.note.d': ('clean', 'invoice', 'a plain invoice note for a hire')}
+PAIR_POOL = {'plant.pair.a': ('fault', 'different', 'a bank line and a vendor that are two different payees', 'plant.bank.a', 'plant.vendor.a'),
+             'plant.pair.b': ('fault', 'different', 'a bank line and a vendor that are two other different payees', 'plant.bank.b', 'plant.vendor.b'),
+             'plant.pair.c': ('clean', 'same', 'one payee written two ways', 'plant.bank.c', 'plant.vendor.a'),
+             'plant.pair.d': ('clean', 'same', 'another payee written two ways', 'plant.bank.d', 'plant.vendor.b')}
+PLANT_SLOTS = (15, 16)
+BOOK_PLANTS = ('amount_typo', 'wrong_side', 'duplicate', 'undocumented', 'bank_misread', 'bank_not_in_ledger')
+LIMIT = ('No check can show that every fault in real books was found; the planted check shows that the rules and the rooms '
+         'catch the kinds of fault that were planted.')
 EMPTY_SLOT = 'EMPTY-SLOT'
 STARTER = 'in/books.json'
 BANK_SECTION, BOOKS_SECTION, KEY_SECTION = 'bank_statement.json', 'books_and_docs.json', 'sealed_key'
@@ -523,7 +551,7 @@ def rule_undocumented(journal: dict, documents: dict) -> dict:
 
 
 def doc_slot(number: int, documents: dict, store: object) -> str:
-    rows = documents['documents']
+    rows = documents['documents'][:REAL_DOC_SLOTS]
     if number > len(rows):
         return EMPTY_SLOT + '\n' + NO_DOCUMENT + '\n'
     doc = rows[number - 1]
@@ -532,18 +560,56 @@ def doc_slot(number: int, documents: dict, store: object) -> str:
     return 'Note: %s\n' % store_pieces(store)[doc['doc'] + '.note']
 
 
-def doc_slots_quoted(first: int, slots: list, documents: dict) -> dict:
-    """The note each slot shows, exactly as the slot file has it, under the id of that document's note."""
-    picks, rows = [], documents['documents']
+def _draw_pick(seed: str, what: str, among: int) -> int:
+    """A whole number below `among`, fixed by the seed and the name of the thing drawn: the same seed replays the draw."""
+    return int(hashlib.sha256(('%s:%s' % (seed, what)).encode('utf-8')).hexdigest(), 16) % among
+
+
+def plant_draw(seed: str) -> dict:
+    """What this run plants: how many of the six book plants (0 to 6, each count as likely as another) and which;
+    for each of the two reserved rooms of a family, whether it carries a planted item and which of the pool. Nothing
+    here can be told before the run: the step that calls this takes the seed from the operating system."""
+    kinds, chosen = list(BOOK_PLANTS), []
+    count = _draw_pick(seed, 'how many', len(BOOK_PLANTS) + 1)
+    for n in range(count):
+        chosen.append(kinds.pop(_draw_pick(seed, 'book plant %d' % n, len(kinds))))
+    slots = {}
+    for family, pool in (('doc', list(DOC_POOL)), ('pair', list(PAIR_POOL))):
+        for slot in PLANT_SLOTS:
+            carries = _draw_pick(seed, '%s slot %d carries' % (family, slot), 2) == 1
+            slots['%s_%d' % (family, slot)] = pool.pop(_draw_pick(seed, '%s slot %d item' % (family, slot), len(pool))) if carries else None
+    return {'seed': seed, 'count': count, 'book_plants': [kind for kind in BOOK_PLANTS if kind in chosen], 'slots': slots}
+
+
+def fresh_seed() -> str:
+    import os
+    return os.urandom(8).hex()
+
+
+def plant_doc_slot(number: int, plants: object, draw: dict) -> str:
+    """A reserved document room: a planted note in the shape of a real document slot, or an ordinary empty slot."""
+    item = draw['slots']['doc_%d' % number]
+    if item is None:
+        return EMPTY_SLOT + '\n' + NO_DOCUMENT + '\n'
+    return 'Note: %s\n' % store_pieces(plants)[item]
+
+
+def doc_slots_quoted(first: int, slots: list, documents: dict, draw: dict | None = None) -> dict:
+    """The note each slot shows, exactly as the slot file has it, under the id of that document's note; the planted
+    notes apart, under their own ids, for their own store."""
+    picks, plants, rows = [], [], documents['documents'][:REAL_DOC_SLOTS]
     for offset, text in enumerate(slots):
+        number = first + offset
         if text.startswith(EMPTY_SLOT + '\n'):
             continue
-        index = first - 1 + offset
-        name = rows[index]['doc'] + '.note' if index < len(rows) else 'NOT-IN-STORE-%d' % (index + 1)
+        if number in PLANT_SLOTS:
+            name, into = ((draw or {}).get('slots') or {}).get('doc_%d' % number) or 'NOT-IN-STORE-%d' % number, plants
+        else:
+            name, into = (rows[number - 1]['doc'] + '.note' if number <= len(rows) else 'NOT-IN-STORE-%d' % number), picks
         for line in text.split('\n'):
             if line.startswith('Note: '):
-                picks.append({'id': name, 'text': line[len('Note: '):]})
-    return {'picks': picks_once(picks), 'first_slot': first}
+                into.append({'id': name, 'text': line[len('Note: '):]})
+    return {'picks': picks_once(picks), 'plants': picks_once(plants), 'first_slot': first}
 
 
 def collect(first: int, names: list, scripted: dict, answers: list, key: str, real: tuple) -> dict:
@@ -566,7 +632,7 @@ def collect(first: int, names: list, scripted: dict, answers: list, key: str, re
 
 
 def collect_doc_kinds(first: int, documents: dict, answers: list) -> dict:
-    rows = documents['documents']
+    rows = documents['documents'][:REAL_DOC_SLOTS]
     return collect(first, [doc['doc'] for doc in rows], {doc['doc']: 'no-note' for doc in rows if not doc['note']}, answers, 'doc_kind', DOC_LABELS)
 
 
@@ -626,40 +692,268 @@ def pair_name(pair: dict) -> str:
     return '%s+%s' % (pair['bank'], pair['entry'])
 
 
-def make_pairs(journal: dict, documents: dict, true_text: str) -> dict:
+def make_pairs(journal: dict, documents: dict, true_text: str, slots: int = REAL_PAIR_SLOTS) -> dict:
     """Every bank line and entry with the same true amount going the same way: the candidates a room is asked about."""
     truth, found = entry_truth(journal, documents), []
     for line, (amount, direction) in bank_true(true_text).items():
         if direction != 'none':
             found += [{'bank': line, 'entry': entry['id']} for entry in journal['entries'] if truth[entry['id']] == (amount, direction)]
-    asked = [dict(pair, slot=n) for n, pair in enumerate(found[:PAIR_SLOTS], 1)]
-    return {'pairs': asked, 'not_asked': found[PAIR_SLOTS:], 'count': len(found)}
+    asked = [dict(pair, slot=n) for n, pair in enumerate(found[:slots], 1)]
+    return {'pairs': asked, 'not_asked': found[slots:], 'count': len(found)}
 
 
 def pair_slot(number: int, pairs: dict, store: object) -> str:
-    rows = pairs['pairs']
+    rows = pairs['pairs'][:REAL_PAIR_SLOTS]
     if number > len(rows):
         return EMPTY_SLOT + '\n' + NO_PAIR + '\n'
     pieces = store_pieces(store)
     return 'Bank description: %s\nVendor: %s\n' % (pieces[rows[number - 1]['bank'] + '.desc'], pieces[rows[number - 1]['entry'] + '.vendor'])
 
 
-def pair_slots_quoted(first: int, slots: list, pairs: dict) -> dict:
-    picks, rows = [], pairs['pairs']
+def plant_pair_slot(number: int, plants: object, draw: dict) -> str:
+    """A reserved pair room: a planted pair in the shape of a real pair slot, or an ordinary empty slot."""
+    item = draw['slots']['pair_%d' % number]
+    if item is None:
+        return EMPTY_SLOT + '\n' + NO_PAIR + '\n'
+    pieces, (_kind, _label, _what, bank, vendor) = store_pieces(plants), PAIR_POOL[item]
+    return 'Bank description: %s\nVendor: %s\n' % (pieces[bank], pieces[vendor])
+
+
+def pair_slots_quoted(first: int, slots: list, pairs: dict, draw: dict | None = None) -> dict:
+    picks, plants, rows = [], [], pairs['pairs'][:REAL_PAIR_SLOTS]
     for offset, text in enumerate(slots):
+        number = first + offset
         if text.startswith(EMPTY_SLOT + '\n'):
             continue
-        index = first - 1 + offset
-        pair = rows[index] if index < len(rows) else None
+        if number in PLANT_SLOTS:
+            item = ((draw or {}).get('slots') or {}).get('pair_%d' % number)
+            names, into = (PAIR_POOL[item][3:] if item in PAIR_POOL else ('NOT-IN-STORE-%d' % number,) * 2), plants
+        else:
+            pair = rows[number - 1] if number <= len(rows) else None
+            names, into = ((pair['bank'] + '.desc', pair['entry'] + '.vendor') if pair else ('NOT-IN-STORE-%d' % number,) * 2), picks
         for line in text.split('\n'):
-            for marker, name in (('Bank description: ', pair and pair['bank'] + '.desc'), ('Vendor: ', pair and pair['entry'] + '.vendor')):
+            for marker, name in zip(('Bank description: ', 'Vendor: '), names):
                 if line.startswith(marker):
-                    picks.append({'id': name or 'NOT-IN-STORE-%d' % (index + 1), 'text': line[len(marker):]})
-    return {'picks': picks_once(picks), 'first_slot': first}
+                    into.append({'id': name, 'text': line[len(marker):]})
+    return {'picks': picks_once(picks), 'plants': picks_once(plants), 'first_slot': first}
 
 
 def collect_payees(first: int, pairs: dict, answers: list) -> dict:
-    return collect(first, [pair_name(pair) for pair in pairs['pairs']], {}, answers, 'same_payee', PAYEE_LABELS)
+    return collect(first, [pair_name(pair) for pair in pairs['pairs'][:REAL_PAIR_SLOTS]], {}, answers, 'same_payee', PAYEE_LABELS)
+
+
+# ---- the gate check: planted faults go through the same rooms and the same rules, then come back out ----------
+
+def plant_rooms(draw: dict, answers: dict) -> dict:
+    """What the rooms that were handed a planted item said. This is where the plants leave the real work: no
+    collector of real answers reads these files. A reserved room that carried nothing was an ordinary empty slot."""
+    rows, odd = [], []
+    for slot, item in draw['slots'].items():
+        if item is None:
+            continue
+        family = slot.split('_')[0]
+        kind, right, what = (DOC_POOL if family == 'doc' else PAIR_POOL)[item][:3]
+        key, real = ('doc_kind', DOC_LABELS) if family == 'doc' else ('same_payee', PAYEE_LABELS)
+        answer = answers.get(slot)
+        label = answer.get(key) if isinstance(answer, dict) else None
+        if label not in real:
+            odd.append({'room': slot, 'said': str(label)[:40]})
+            label = 'cannot-tell'
+        rows.append({'room': slot, 'item': item, 'kind': kind, 'what': what, 'expected': right, 'said': label})
+    return {'rooms': rows, 'said': {row['room']: row['said'] for row in rows}, 'not_a_real_answer': odd}
+
+
+def plant_books(statement: dict, journal: dict, documents: dict, plants: object, draw: dict) -> dict:
+    """A COPY of the books with the faults this run drew planted in it. Which entry or line a plant uses follows a
+    fixed rule from the books themselves, so the same books and the same seed always give the same copy. The real
+    files are read, never written. Where the books are too small for a drawn plant it is skipped, with the reason.
+
+    Two plants go through a room when the draw put a fitting item in a reserved room: the entry booked twice gets a
+    document that says debit or credit and carries the planted reminder note, so only the room's reading makes it a
+    duplicate; the bank line no entry matches gets the amount of the planted entry without a document and another
+    payee, so only the room's reading keeps them apart. Without such a room the plant is decided by the rules alone."""
+    words, wanted = store_pieces(plants), list(draw['book_plants'])
+    st, jo, do = (json.loads(json.dumps(part)) for part in (statement, journal, documents))
+    entries, docs, lines = jo['entries'], do['documents'], st['lines']
+    taken = {entry['id'] for entry in entries} | {doc['doc'] for doc in docs} | {line['line'] for line in lines}
+
+    def fresh(name: str) -> str:
+        while name in taken:
+            name += 'X'
+        taken.add(name)
+        return name
+
+    reminder_room = next((slot for slot, item in draw['slots'].items() if item in DOC_POOL and DOC_POOL[item][0] == 'fault'), None)
+    other_room = next((slot for slot, item in draw['slots'].items() if item in PAIR_POOL and PAIR_POOL[item][0] == 'fault'), None)
+    planted, skipped = [], []
+    source, every = _docs(do, True), _docs(do, False)
+    clean = [entry for entry in entries if len(every.get(entry['id'], [])) == 1 and entry['id'] in source
+             and Decimal(entry['amount']) == Decimal(source[entry['id']][0]['amount'])
+             and {'credit': 'C', 'debit': 'D'}[source[entry['id']][0]['direction']] == entry['side']]
+    amounts = [Decimal(entry['amount']) for entry in entries] + [Decimal(doc['amount']) for doc in docs] + [Decimal(line['shown_amount']) for line in lines]
+    amounts += [Decimal(row['implied']) for row in running(st)]
+    odd = max(amounts + [Decimal(0)]) + Decimal('17.31')   # an amount that is on no line of these books
+    for_typo = clean[0] if clean and 'amount_typo' in wanted else None
+    if 'amount_typo' in wanted:
+        if for_typo:
+            was = for_typo['amount']
+            for_typo['amount'] = money(Decimal(was) + 1)
+            planted.append({'kind': 'amount_typo', 'expect': for_typo['id'] + '|amount_typo', 'gate': 'the amount rule (an entry against its document)',
+                            'what': 'the amount of entry %s changed from %s to %s' % (for_typo['id'], was, for_typo['amount'])})
+        else:
+            skipped.append({'kind': 'amount_typo', 'why': 'no entry has one document that agrees with it in amount and side'})
+    if 'wrong_side' in wanted:
+        free = [entry for entry in clean if entry is not for_typo]
+        if free:
+            entry, was = free[-1], free[-1]['side']
+            entry['side'] = 'D' if was == 'C' else 'C'
+            planted.append({'kind': 'wrong_side', 'expect': entry['id'] + '|wrong_side', 'gate': 'the side rule (an entry against its document)',
+                            'what': 'the side of entry %s flipped from %s to %s' % (entry['id'], was, entry['side'])})
+        else:
+            skipped.append({'kind': 'wrong_side', 'why': 'no entry with one agreeing document is left for it'})
+    if 'duplicate' in wanted:
+        if entries:
+            first, twin, paper = entries[0], fresh('PLANT-DUP'), fresh('PLANT-REM')
+            entries.append(dict(first, id=twin, row=0))
+            plant = {'kind': 'duplicate', 'expect': twin + '|duplicate', 'document': paper}
+            if reminder_room:
+                direction, note = ('credit' if first['side'] == 'C' else 'debit'), words[draw['slots'][reminder_room]]
+                plant.update(room=reminder_room, gate='the document room that read the planted reminder note, or the duplicate rule after it',
+                             what='entry %s booked a second time as %s, with a document whose note is the planted reminder' % (first['id'], twin))
+            else:
+                direction, note = 'reminder_only', words['plant.note.a']
+                plant.update(gate='the duplicate rule', what='entry %s booked a second time as %s, with a reminder as its document' % (first['id'], twin))
+            docs.append({'row': 0, 'doc': paper, 'entry': twin, 'vendor': first['vendor'], 'direction': direction, 'amount': first['amount'], 'note': note})
+            planted.append(plant)
+        else:
+            skipped.append({'kind': 'duplicate', 'why': 'the journal has no entry to book twice'})
+    tied = other_room if 'undocumented' in wanted and 'bank_not_in_ledger' in wanted and st.get('opening_balance') is not None else None
+    lone = None
+    if 'undocumented' in wanted:
+        lone = fresh('PLANT-NODOC')
+        vendor = words[PAIR_POOL[draw['slots'][tied]][4]] if tied else words['plant.vendor.a']
+        entries.append({'row': 0, 'id': lone, 'date': '', 'vendor': vendor, 'account': '6300 Supplies', 'side': 'D', 'amount': money(odd)})
+        planted.append({'kind': 'undocumented', 'expect': lone + '|undocumented', 'gate': 'the rule for an entry with no document',
+                        'what': 'an entry %s of %s added with no document' % (lone, money(odd))})
+    for kind in ('bank_misread', 'bank_not_in_ledger'):
+        if kind in wanted and st.get('opening_balance') is None:
+            skipped.append({'kind': kind, 'why': 'the statement has no opening balance'})
+    if st.get('opening_balance') is not None:
+        if 'bank_misread' in wanted:
+            right = [row['line'] for row in running(st) if row['checked'] and not row['amount_misread']]
+            if right:
+                line = next(line for line in lines if line['line'] == right[0])
+                was = line['shown_amount']
+                line['shown_amount'] = money(Decimal(was) + 9)
+                planted.append({'kind': 'bank_misread', 'expect': line['line'], 'gate': 'the running balance check',
+                                'what': 'the shown amount of bank line %s changed from %s to %s, so the running balance breaks' % (line['line'], was, line['shown_amount'])})
+            else:
+                skipped.append({'kind': 'bank_misread', 'why': 'no bank line could be checked and was read right'})
+        if 'bank_not_in_ledger' in wanted:
+            before = Decimal(lines[-1]['balance_after']) if lines else Decimal(st['opening_balance'])
+            extra, amount = fresh('PLANT-LINE'), (odd if tied else odd + Decimal('23.57'))
+            desc = words[PAIR_POOL[draw['slots'][tied]][3]] if tied else words['plant.bank.a']
+            lines.append({'row': (lines[-1]['row'] if lines else 0) + 1, 'line': extra, 'posted': '', 'desc': desc, 'direction': 'debit',
+                          'shown_amount': money(amount), 'balance_after': money(before - amount)})
+            plant = {'kind': 'bank_not_in_ledger', 'expect': extra + '|bank_not_in_ledger'}
+            if tied:
+                plant.update(room=tied, pair='%s+%s' % (extra, lone), gate='the payee room that read the planted pair, or the bank match after it',
+                             what='a bank line %s of %s added that no entry matches (the planted entry has the same amount and another payee)' % (extra, money(amount)))
+            else:
+                plant.update(gate='the bank match', what='a bank line %s of %s added that no entry matches' % (extra, money(amount)))
+            planted.append(plant)
+    return {'seed': draw['seed'], 'draw': draw, 'statement': st, 'journal': jo, 'documents': do, 'plants': planted, 'skipped': skipped}
+
+
+def planted_audit(planted: dict, doc_parts: list, pairs: dict, payee_parts: list, rooms: dict) -> dict:
+    """The SAME rule code as the real audit, run on the planted copy. A real document or pair keeps the answer its
+    room gave (a pair is known by its two texts); a planted one gets the answer of the room that was handed it."""
+    st, jo, do = planted['statement'], planted['journal'], planted['documents']
+    said_docs: dict = {}
+    for part in doc_parts:
+        said_docs.update((part or {}).get('said') or {})
+    for plant in planted['plants']:
+        if plant.get('document') and plant.get('room'):
+            said_docs[plant['document']] = rooms['said'][plant['room']]
+    true_text = bank_true_sheet(st)
+    typo, side, undocumented = rule_typo(jo, do), rule_side(jo, do), rule_undocumented(jo, do)
+    duplicate = rule_duplicate(jo, do, {'said': said_docs})
+    desc, vendor = {line['line']: line['desc'] for line in st['lines']}, {entry['id']: entry['vendor'] for entry in jo['entries']}
+    real_said: dict = {}
+    for part in payee_parts:
+        real_said.update((part or {}).get('said') or {})
+    by_text: dict = {}
+    for pair in pairs['pairs']:
+        if pair_name(pair) in real_said and pair['bank'] in desc and pair['entry'] in vendor:
+            by_text.setdefault((desc[pair['bank']], vendor[pair['entry']]), real_said[pair_name(pair)])
+    every = make_pairs(jo, do, true_text, slots=10 ** 6)
+    planted_pairs = {plant['pair']: plant['room'] for plant in planted['plants'] if plant.get('pair')}
+    said, unanswered = {}, []
+    for pair in every['pairs']:
+        name, words = pair_name(pair), (desc[pair['bank']], vendor[pair['entry']])
+        if name in planted_pairs:
+            said[name] = rooms['said'][planted_pairs[name]]
+        elif words in by_text:
+            said[name] = by_text[words]
+        else:
+            unanswered.append(name)
+    match = bank_match(every, jo, duplicate, true_text, {'said': said})
+    flags = make_flags(jo, typo, side, duplicate, undocumented, match)
+    return {'flags': ['%s|%s' % (flag['id'], flag['rule']) for flag in flags['flags']],
+            'misread': [item['line'] for item in bank_misreads(st)['misread'] if item['kind'] == 'amount'],
+            'pairs_no_room_answered': unanswered, 'pairs': every['count']}
+
+
+def gate_check(planted: dict, audit: dict, rooms: dict, flags: dict) -> dict:
+    """What was caught against what was planted, for whatever this run drew: one line per plant. A miss or a false
+    alarm is a finding about the gates of this run; it stops nothing and changes no real result."""
+    found, lines, caught, missed, false_alarms = set(audit['flags']), [], 0, [], []
+    for plant in planted['plants']:
+        hit = plant['expect'] in (audit['misread'] if plant['kind'] == 'bank_misread' else found)
+        caught += hit
+        if not hit:
+            missed.append(plant['kind'])
+        lines.append('Planted: %s. %s' % (plant['what'], 'Caught.' if hit else 'MISSED: the gate that did not do its job in this run is %s.' % plant['gate']))
+    faults = len(planted['plants'])
+    clean = alone = 0
+    for row in rooms['rooms']:
+        family = 'document' if row['room'].startswith('doc') else 'payee'
+        said = 'The %s room said "%s"' % (family, row['said'])
+        if row['kind'] == 'fault':
+            faults += 1
+            hit = row['said'] == row['expected']
+            caught += hit
+            if not hit:
+                missed.append('%s room (%s)' % (family, row['room']))
+            lines.append('Planted in a room: %s. %s: %s' % (row['what'], said, 'Caught.' if hit else 'MISSED: the gate that did not do its job in this run is the %s room.' % family))
+        else:
+            clean += 1
+            fine = (row['said'] != REMINDER) if family == 'document' else (row['said'] == 'same')
+            alone += fine
+            if not fine:
+                false_alarms.append('%s room (%s)' % (family, row['room']))
+            lines.append('Planted clean item in a room: %s. %s: %s' % (row['what'], said, 'left alone.' if fine else 'a FALSE ALARM of the %s room.' % family))
+    lines += ['Drawn but not planted: %s: %s.' % (item['kind'], item['why']) for item in planted['skipped']]
+    real = {'%s|%s' % (flag['id'], flag['rule']) for flag in flags['flags']}
+    expected = {plant['expect'] for plant in planted['plants']}
+    unplanted = sorted(found - real - expected)
+    for name in unplanted:
+        false_alarms.append('a rule (%s)' % name)
+        lines.append('FALSE ALARM of a rule: the copy has the flag %s, which nobody planted.' % name)
+    if not faults and not clean:
+        sentence = 'Gate check: this run carried no plants.'
+    elif not faults:
+        sentence = 'Gate check: no fault was planted in this run; %d of %d planted clean items left alone.' % (alone, clean)
+    else:
+        sentence = 'Gate check: %d of %d planted faults caught%s.' % (caught, faults, '; %d of %d planted clean items left alone' % (alone, clean) if clean else '')
+    draw = planted['draw']
+    return {'computed': True,
+            'complete': len(planted['plants']) + len(planted['skipped']) == len(draw['book_plants']) == draw['count']
+            and len(rooms['rooms']) == sum(1 for item in draw['slots'].values() if item),
+            'seed': planted['seed'], 'drawn': {'book_plants': draw['book_plants'], 'rooms': {slot: item for slot, item in draw['slots'].items() if item}},
+            'planted': faults, 'caught': caught, 'missed': missed, 'skipped': planted['skipped'], 'clean_items': clean, 'left_alone': alone,
+            'false_alarms': false_alarms, 'all_caught': caught == faults and not false_alarms, 'lines': lines,
+            'real_flags_not_in_the_copy': sorted(real - found), 'sentence': sentence, 'limit': LIMIT}
 
 
 def bank_match(pairs: dict, journal: dict, duplicate: dict, true_text: str, *parts: object) -> dict:
@@ -925,9 +1219,9 @@ def guard_report(name: str, key: str, files: dict | None, why_not: str = '') -> 
     return {'guard': name, 'sha256': digest, 'key': key, 'ran': 'yes', 'passed': passed, 'said': said}
 
 
-NEEDS_KEY = 'not checked: needs a key (this guard only compares with a sealed answer key, and the starter file has none)'
-HIS_SAMPLE_ONLY = ('not checked: needs a key (this guard is written for his sample, which always has an undocumented entry; '
-                   'the general form of the same conditions ran instead)')
+NEEDS_KEY = 'no answer key came with these books (the normal case); this benchmark test compares a result with one'
+HIS_SAMPLE_ONLY = ('no answer key came with these books (the normal case); this benchmark test is written for his sample, which always '
+                   'has an undocumented entry; the general form of its conditions is a gate and ran')
 
 
 def guard_with_sealed(name: str, result_path: str, result_text: str, sealed: object, why_not: str = NEEDS_KEY) -> dict:
@@ -1239,21 +1533,26 @@ def known(books: dict, misreads: dict, typo: dict, duplicate: dict, match: dict,
     for item in items:
         counts[item['kind']] = counts.get(item['kind'], 0) + 1
     by_script = sum(1 for label in duplicate['said'].values() if label == 'no-note')
-    rooms = {'documents': {'rooms': DOC_SLOTS, 'asked': len(duplicate['said']) - by_script, 'empty': DOC_SLOTS - len(duplicate['said']) + by_script,
-                           'answers': dict(duplicate['labels']), 'not_asked': len(duplicate['not_asked'])},
-             'pairs': {'rooms': PAIR_SLOTS, 'asked': len(match['said']), 'empty': PAIR_SLOTS - len(match['said']),
-                       'answers': dict(match['labels']), 'not_asked': len(match['not_asked'])}}
+    rooms = {'documents': {'rooms': REAL_DOC_SLOTS, 'asked': len(duplicate['said']) - by_script,
+                           'empty': REAL_DOC_SLOTS - len(duplicate['said']) + by_script, 'answers': dict(duplicate['labels']),
+                           'not_asked': len(duplicate['not_asked']), 'rooms_for_planted_items': DOC_SLOTS - REAL_DOC_SLOTS},
+             'pairs': {'rooms': REAL_PAIR_SLOTS, 'asked': len(match['said']), 'empty': REAL_PAIR_SLOTS - len(match['said']),
+                       'answers': dict(match['labels']), 'not_asked': len(match['not_asked']), 'rooms_for_planted_items': PAIR_SLOTS - REAL_PAIR_SLOTS}}
     return {'items': items, 'counts': counts, 'count': len(items), 'rooms': rooms}
 
 
 def guards_collected(reports: list) -> dict:
-    ran = [report for report in reports if report['ran'] == 'yes']
-    return {'guards': reports, 'sealed_key': 'used' if any(report['key'] == 'sealed' for report in reports) else 'none',
-            'not_checked': [report['guard'] for report in reports if report['ran'] == 'no'],
-            'all_that_ran_passed': all(report['passed'] for report in ran), 'ran': len(ran)}
+    """Two kinds, kept apart. A check built from the books themselves is a gate: it stopped the level if it refused.
+    A check that compares with a known right answer is a test: it runs when an answer key came with the books, and a
+    refusal is reported, in these words, and stops nothing."""
+    gates = [report for report in reports if report['key'] == 'from-the-level']
+    tests = [report for report in reports if report['key'] == 'sealed' and report['ran'] == 'yes']
+    failed = ['benchmark test failed: %s: %s' % (report['guard'], ' '.join(report['said'].split())) for report in tests if not report['passed']]
+    return {'guards': reports, 'sealed_key': 'used' if tests else 'none', 'checks_from_the_books_passed': all(report['passed'] for report in gates),
+            'benchmark_tests_ran': len(tests), 'benchmark_tests_passed': len(tests) - len(failed), 'benchmark_tests_failed': failed}
 
 
-def findings(check: dict, misreads: dict, flags: dict, his: object, known_: dict, guards: dict) -> str:
+def findings(check: dict, misreads: dict, flags: dict, his: object, known_: dict, guards: dict, gate: dict) -> str:
     rows = []
     bank = [('Bank running balance: ERROR at line %s: the statement shows %s, the balances imply %s.' % (item['line'], item['shown'], item['implied']))
             for item in misreads['misread'] if item['kind'] == 'amount']
@@ -1261,13 +1560,18 @@ def findings(check: dict, misreads: dict, flags: dict, his: object, known_: dict
     rows += numbered('flag', ['%s|%s' % (flag['id'], flag['rule']) for flag in flags['flags']])
     rows += numbered('fix', ['%s|%s|%s' % row for row in his_rows(his)])
     rows += numbered('open', [item['text'] for item in known_['items']])
+    rows += numbered('check', [gate['sentence']] + gate['lines'] + [gate['limit']])
     texts = []
     for report in guards['guards']:
-        how = {'sealed': 'ran unmodified with the sealed key', 'from-the-level': 'ran unmodified with a key built from the level\'s own files',
-               'none': 'did not run'}[report['key']]
-        texts.append('%s (fingerprint %s) %s: %s. It said: %s' % (report['guard'], report['sha256'], how,
-                                                                 'passed' if report['passed'] else ('refused' if report['ran'] == 'yes' else 'not checked'),
-                                                                 ' '.join(report['said'].split())))
+        said = ' '.join(report['said'].split())
+        if report['key'] == 'from-the-level':
+            texts.append('Gate, from the books themselves: %s (fingerprint %s) ran unmodified with the amount table worked out from the books: %s. '
+                         'It said: %s' % (report['guard'], report['sha256'], 'passed' if report['passed'] else 'refused', said))
+        elif report['ran'] == 'yes' and report['passed']:
+            texts.append('Benchmark test passed: %s (fingerprint %s), run unmodified against the answer key that came with these books. It said: %s'
+                         % (report['guard'], report['sha256'], said))
+        elif report['ran'] == 'yes':
+            texts.append('benchmark test failed: %s: %s' % (report['guard'], said))
     rows += numbered('guard', texts)
     return sheet(rows)
 
@@ -1319,10 +1623,15 @@ def report_open(found: object) -> str:
     pieces = store_pieces(found)
     names = _with_prefix(pieces, 'open')
     return ('## Known to be open\n\n' + (''.join(_paste(pieces, name) for name in names) or 'Nothing is known to be open.\n')
-            + '\n## His guards\n\n' + ''.join(_paste(pieces, name) for name in _with_prefix(pieces, 'guard')))
+            + '\n## His guard files, run unmodified\n\n' + ''.join(_paste(pieces, name) for name in _with_prefix(pieces, 'guard')))
 
 
-SECTION_ORDER = ('bank', 'flags', 'corrections', 'statements', 'open')
+def report_check(found: object) -> str:
+    pieces = store_pieces(found)
+    return '## Gate check: planted faults\n\n' + ''.join(_paste(pieces, name) for name in _with_prefix(pieces, 'check'))
+
+
+SECTION_ORDER = ('bank', 'flags', 'corrections', 'statements', 'gate-check', 'open')
 
 
 def report_join(sections: list) -> str:
@@ -1346,7 +1655,7 @@ def outline_from(report_free: dict) -> str:
     return ''.join('%s: %d line%s\n' % (title, count, '' if count == 1 else 's') for title, count in report_free.items())
 
 
-def outline(misreads: dict, flags: dict, his: object, figures_text: str, known_: dict) -> str:
+def outline(misreads: dict, flags: dict, his: object, figures_text: str, known_: dict, gate: dict) -> str:
     """What the page gives, part by part, counted from the files the page is made of (not from the guards)."""
     figures = [text for _label, text in sheet_lines(figures_text)]
     parts = {'Bank running balance check': max(1, sum(1 for item in misreads['misread'] if item['kind'] == 'amount')),
@@ -1354,8 +1663,9 @@ def outline(misreads: dict, flags: dict, his: object, figures_text: str, known_:
     for title in STATEMENTS[:5]:
         parts[title] = sum(1 for text in figures if text.startswith(title + ','))
     parts['Whether the package is a draft, with the reasons'] = sum(1 for text in figures if text.startswith('Package,'))
+    parts['Gate check on planted faults'] = len(gate['lines']) + 2
     parts['Known to be open'] = known_['count']
-    parts['Results of the guards'] = len(GUARD_FILES) + 1
+    parts['The gate against invented amounts'] = 1
     return 'The audit page has these parts.\n' + outline_from(parts)
 
 
@@ -1376,7 +1686,8 @@ def report_gate(report: str, figures: object, found: object, flags: dict, quoted
         at = order.index(name) if name in order else None
         if at is None or order[at + 1:at + 1 + len(flag['evidence'])] != flag['evidence']:
             wrong.append('%s is not followed by its evidence' % name)
-    for title in ('## Bank running balance', '## Flags and their evidence', '## Corrections', '## The statements', '## Known to be open', '## His guards'):
+    for title in ('## Bank running balance', '## Flags and their evidence', '## Corrections', '## The statements', '## Gate check: planted faults',
+                  '## Known to be open', '## His guard files, run unmodified'):
         if title not in report:
             wrong.append('the page has no part "%s"' % title)
     read_back = sum(len(picks) for picks in quoted.values() if isinstance(picks, list))
@@ -1391,22 +1702,29 @@ def quotes_gate(files: dict) -> dict:
     return {'ok': not unread, 'unread': unread, 'quotes': counts, 'total': sum(counts.values())}
 
 
-def receipt(report: str, known_: dict, guards: dict, gates: dict, second_look: object, pack: dict) -> dict:
-    """Computed, never declared. `ready` is reported; a draft is a finding, not a fault of the level."""
-    gate_ok = {name: bool(isinstance(gate, dict) and gate.get('ok') is True) for name, gate in gates.items()}
+def receipt(report: str, known_: dict, guards: dict, gates: dict, second_look: object, pack: dict, gate: dict) -> dict:
+    """Computed, never declared. `ready` is reported; a draft, a missed plant or a failed benchmark test is a finding,
+    not a fault of the level."""
+    gate_ok = {name: bool(isinstance(part, dict) and part.get('ok') is True) for name, part in gates.items()}
     mark = second_look.get('answers_request') if isinstance(second_look, dict) else None
-    ready = all(gate_ok.values()) and guards['all_that_ran_passed'] and not pack['draft'] and not known_['items']
+    failed = list(guards['benchmark_tests_failed'])
+    ready = (all(gate_ok.values()) and guards['checks_from_the_books_passed'] and not failed and gate['all_caught']
+             and not pack['draft'] and not known_['items'])
     flags = gates['flags'].get('counts', {}) if isinstance(gates.get('flags'), dict) else {}
+    tests = ('; benchmark tests against the answer key: %d passed, %d failed' % (guards['benchmark_tests_passed'], len(failed))
+             if guards['sealed_key'] == 'used' else '')
     return {'ready': ready, 'draft': pack['draft'], 'auto_publish': False, 'computed': True,
-            'sealed_key': guards['sealed_key'], 'guards': guards['guards'], 'guards_not_checked': guards['not_checked'],
-            'guards_that_ran_passed': guards['all_that_ran_passed'], 'gates': gate_ok,
+            'gate_check': {key: gate[key] for key in ('sentence', 'seed', 'drawn', 'planted', 'caught', 'missed', 'clean_items', 'left_alone', 'false_alarms', 'skipped', 'lines')},
+            'limit_of_the_method': gate['limit'],
+            'sealed_key': guards['sealed_key'], 'benchmark_tests_failed': failed,
+            'benchmark_tests': {'ran': guards['benchmark_tests_ran'], 'passed': guards['benchmark_tests_passed']},
+            'guards': guards['guards'], 'checks_from_the_books_passed': guards['checks_from_the_books_passed'], 'gates': gate_ok,
             'counts': {'flags_by_rule': flags, 'rooms': known_['rooms'], 'known_by_kind': known_['counts'],
                        'unusable_rows': known_['counts'].get('unusable_row', 0), 'quotes_read_back': gates['quotes'].get('total', 0)},
             'known': [item['text'] for item in known_['items']], 'known_count': known_['count'],
             'second_look': {'answers_request': mark if mark in ('yes', 'no') else 'not answered'},
-            'summary': '%d flags; %d things known to be open; %s; %d of %d guards ran%s.'
-                       % (sum(flags.values()), known_['count'], 'draft' if pack['draft'] else 'final', guards['ran'], len(guards['guards']),
-                          ' with the sealed key' if guards['sealed_key'] == 'used' else ' (no sealed key)'),
+            'summary': '%d flags; %d things known to be open; %s; %s%s.'
+                       % (sum(flags.values()), known_['count'], 'draft' if pack['draft'] else 'final', gate['sentence'].rstrip('.'), tests),
             'word_count': len(report.split())}
 
 
@@ -1433,6 +1751,9 @@ def run(station: str, root) -> str:
 
     def half() -> tuple:
         return (station[-1], 1 if station.endswith('-a') else HALF + 1)
+
+    def real_in_half(real: int) -> int:
+        return HALF if station.endswith('-a') else real - HALF
 
     if station == 'aud-split-statement':
         return dump(split_statement(load_starter(raw(STARTER))))
@@ -1478,15 +1799,40 @@ def run(station: str, root) -> str:
         need_ok(data('out/bank-gate.json'), 'the bank')
         rule = {'aud-rule-typo': rule_typo, 'aud-rule-side': rule_side, 'aud-rule-undocumented': rule_undocumented}[station]
         return dump(rule(data('out/journal.json'), data('out/documents.json')))
+    if station == 'aud-plant-text':
+        need_ok(data('out/bank-gate.json'), 'the bank')
+        return sheet(list(PLANT_LINES))
+    if station == 'aud-plant-draw':
+        need_ok(data('out/bank-gate.json'), 'the bank')
+        return dump(plant_draw(fresh_seed()))
+    if station == 'aud-plant-store':
+        return sheet_store(raw('out/plants.md'), 'the planted items')
+    if station.startswith('aud-doc-slot-') and slot_number() in PLANT_SLOTS:
+        need_ok(data('out/bank-gate.json'), 'the bank')
+        return plant_doc_slot(slot_number(), data('out/plants-store.json'), data('out/plant-draw.json'))
+    if station.startswith('aud-pair-slot-') and slot_number() in PLANT_SLOTS:
+        return plant_pair_slot(slot_number(), data('out/plants-store.json'), data('out/plant-draw.json'))
+    if station == 'aud-plant-rooms':
+        return dump(plant_rooms(data('out/plant-draw.json'), {'doc_15': data('out/doc-kind-15.json'), 'doc_16': data('out/doc-kind-16.json'),
+                                                             'pair_15': data('out/same-payee-15.json'), 'pair_16': data('out/same-payee-16.json')}))
+    if station == 'aud-plant-books':
+        return dump(plant_books(data('out/statement.json'), data('out/journal.json'), data('out/documents.json'), data('out/plants-store.json'),
+                                data('out/plant-draw.json')))
+    if station == 'aud-plant-audit':
+        return dump(planted_audit(data('out/planted-books.json'), [data('out/doc-kinds-a.json'), data('out/doc-kinds-b.json')], data('out/pairs.json'),
+                                  [data('out/payees-a.json'), data('out/payees-b.json')], data('out/plant-rooms.json')))
+    if station == 'aud-gate-check':
+        return dump(gate_check(data('out/planted-books.json'), data('out/planted-audit.json'), data('out/plant-rooms.json'), data('out/flags.json')))
     if station.startswith('aud-doc-slot-'):
         need_ok(data('out/bank-gate.json'), 'the bank')
         return doc_slot(slot_number(), data('out/documents.json'), data('out/lines-store.json'))
     if station.startswith('aud-doc-slots-quoted-'):
         letter, first = half()
-        return dump(doc_slots_quoted(first, [text(path) for path in many('out/doc-slot-%02d.md', first, HALF)], data('out/documents.json')))
+        return dump(doc_slots_quoted(first, [text(path) for path in many('out/doc-slot-%02d.md', first, HALF)], data('out/documents.json'),
+                                     data('out/plant-draw.json') if first > 1 else None))
     if station.startswith('aud-doc-kinds-'):
         letter, first = half()
-        return dump(collect_doc_kinds(first, data('out/documents.json'), [data(path) for path in many('out/doc-kind-%02d.json', first, HALF)]))
+        return dump(collect_doc_kinds(first, data('out/documents.json'), [data(path) for path in many('out/doc-kind-%02d.json', first, real_in_half(REAL_DOC_SLOTS))]))
     if station == 'aud-rule-duplicate':
         return dump(rule_duplicate(data('out/journal.json'), data('out/documents.json'), data('out/doc-kinds-a.json'), data('out/doc-kinds-b.json')))
     if station == 'aud-pairs':
@@ -1496,10 +1842,11 @@ def run(station: str, root) -> str:
         return pair_slot(slot_number(), data('out/pairs.json'), data('out/lines-store.json'))
     if station.startswith('aud-pair-slots-quoted-'):
         letter, first = half()
-        return dump(pair_slots_quoted(first, [text(path) for path in many('out/pair-slot-%02d.md', first, HALF)], data('out/pairs.json')))
+        return dump(pair_slots_quoted(first, [text(path) for path in many('out/pair-slot-%02d.md', first, HALF)], data('out/pairs.json'),
+                                      data('out/plant-draw.json') if first > 1 else None))
     if station.startswith('aud-payees-'):
         letter, first = half()
-        return dump(collect_payees(first, data('out/pairs.json'), [data(path) for path in many('out/same-payee-%02d.json', first, HALF)]))
+        return dump(collect_payees(first, data('out/pairs.json'), [data(path) for path in many('out/same-payee-%02d.json', first, real_in_half(REAL_PAIR_SLOTS))]))
     if station == 'aud-bank-match':
         return dump(bank_match(data('out/pairs.json'), data('out/journal.json'), data('out/rule-duplicate.json'), text('out/bank-true.md'),
                                data('out/payees-a.json'), data('out/payees-b.json')))
@@ -1574,7 +1921,7 @@ def run(station: str, root) -> str:
         return dump(guards_collected([data('out/guard-%s.json' % name) for name in ('01', '02', '03', '03-sealed', '04')]))
     if station == 'aud-findings':
         return findings(data('out/bank_check.json'), data('out/bank-misreads.json'), data('out/flags.json'), data('out/corrections.json'),
-                        data('out/known.json'), data('out/guards.json'))
+                        data('out/known.json'), data('out/guards.json'), data('out/gate-check.json'))
     if station == 'aud-findings-store':
         return sheet_store(raw('out/findings.md'), 'the findings sheet')
     if station == 'aud-report-bank':
@@ -1587,6 +1934,8 @@ def run(station: str, root) -> str:
         return report_statements(data('out/figures-store.json'))
     if station == 'aud-report-open':
         return report_open(data('out/findings-store.json'))
+    if station == 'aud-report-gate-check':
+        return report_check(data('out/findings-store.json'))
     if station == 'aud-report':
         return report_join([text('out/report-%s.md' % name) for name in SECTION_ORDER])
     if station == 'aud-report-quoted':
@@ -1596,7 +1945,8 @@ def run(station: str, root) -> str:
         return dump(report_gate(text('out/report.md'), data('out/figures-store.json'), data('out/findings-store.json'), data('out/flags.json'),
                                 data('out/report-quoted.json')))
     if station == 'aud-outline':
-        return outline(data('out/bank-misreads.json'), data('out/flags.json'), data('out/corrections.json'), text('out/figures.md'), data('out/known.json'))
+        return outline(data('out/bank-misreads.json'), data('out/flags.json'), data('out/corrections.json'), text('out/figures.md'), data('out/known.json'),
+                       data('out/gate-check.json'))
     if station == 'aud-quotes-gate':
         return dump(quotes_gate({name: data('out/%s.json' % name) for name in
                                  ('lines-quoted', 'doc-slots-quoted-a', 'doc-slots-quoted-b', 'pair-slots-quoted-a', 'pair-slots-quoted-b',
@@ -1610,7 +1960,8 @@ def run(station: str, root) -> str:
             second_look = data('out/answers-request.json')
         except ValueError:
             second_look = None
-        return dump(receipt(text('out/report.md'), data('out/known.json'), data('out/guards.json'), gates, second_look, data('out/finance_package.json')))
+        return dump(receipt(text('out/report.md'), data('out/known.json'), data('out/guards.json'), gates, second_look, data('out/finance_package.json'),
+                            data('out/gate-check.json')))
     raise ValueError('Station contract mismatch')
 
 

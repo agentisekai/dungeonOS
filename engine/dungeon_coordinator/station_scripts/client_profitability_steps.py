@@ -33,7 +33,11 @@ Script rooms ("GENERAL" = nothing about clients in it):
   cp-fig-*               one labelled line per figure (private wording)
   cp-figures-sheet, cp-figures-store, cp-figures-quoted, cp-figures-gate   (GENERAL; the gate compares decimals exactly)
   cp-report-main, cp-report-known, cp-report-join, cp-report-quoted, cp-report-gate   paste by id, read back (GENERAL)
+  cp-labour-gate         what the report says about labour, held to the setting read again from the file (private)
   cp-quotes-gate, cp-receipt     (GENERAL frames)
+
+settings.labour_in_margins (added 2026-11-29, the owner's decision): "yes" makes labour at the file's rates a cost of
+the client in every margin, rank and mark; "no" or nothing keeps it beside them. Hours with no rate are never zero.
 """
 
 from __future__ import annotations
@@ -318,7 +322,15 @@ def settings(data: dict) -> dict:
         mark_text, mark_origin = format(Decimal(mark).normalize(), 'f'), 'stated in the file'
     else:
         mark_text, mark_origin = str(SKILL_LOW_MARGIN), "the skill's figure"
-    return {'basis': basis, 'basis_origin': origin, 'low_margin': mark_text, 'low_margin_origin': mark_origin}
+    said = given.get('labour_in_margins')
+    if said is None:
+        labour, labour_origin = 'no', 'not stated in the file'
+    elif isinstance(said, str) and norm(said) in ('yes', 'no'):
+        labour, labour_origin = norm(said), 'stated in the file'
+    else:
+        labour, labour_origin = 'no', 'the file states a value this level does not know'
+    return {'basis': basis, 'basis_origin': origin, 'low_margin': mark_text, 'low_margin_origin': mark_origin, 'labour': labour,
+            'labour_origin': labour_origin}
 
 
 
@@ -413,6 +425,9 @@ def check_input(raw: bytes) -> dict:
                 % (json.dumps(given.get('overhead_allocation'), default=str), ', '.join(BASES)))
     if given.get('low_margin_percent') is not None and chosen['low_margin_origin'] != 'stated in the file':
         problem('settings.low_margin_percent', 'not-known', "the low-margin mark must be a number between 0 and 100; the skill's figure is used")
+    if given.get('labour_in_margins') is not None and chosen['labour_origin'] != 'stated in the file':
+        problem('settings.labour_in_margins', 'not-known', 'the value %s is not yes or no; labour is NOT counted in the margins'
+                % json.dumps(given.get('labour_in_margins'), default=str))
     return {'readable': True, 'usable': usable, 'problems': problems, 'problem_count': len(problems), 'clients': len(clients)}
 
 
@@ -522,6 +537,7 @@ def tally(raw: bytes, fated: object) -> dict:
     if not isinstance(fated, dict) or fated.get('ran') != 'yes':
         return {'ran': 'no', 'clients': []}
     rows = fated['rows']
+    on = settings(data)['labour'] == 'yes'
     def part(chosen: list) -> dict:
         units = sum(row['units'] for row in chosen)
         return {'rows': len(chosen), 'units': units, 'text': plain(units)}
@@ -546,6 +562,8 @@ def tally(raw: bytes, fated: object) -> dict:
             flags.append('income is zero or negative: the margin cannot be computed')
         if unrated:
             flags.append('%s hours have no rate and are not costed' % plain(unrated))
+            if on:
+                flags.append('labour is counted in the margins and is understated here: the margin is INCOMPLETE')
         for kind_rows, word in ((income, 'income'), (costs, 'cost')):
             pairs = [(row['date'], row['units']) for row in kind_rows]
             if any(pairs.count(pair) > 1 for pair in pairs):
@@ -561,6 +579,11 @@ def tally(raw: bytes, fated: object) -> dict:
         if hundredths > 0:
             entry['per_hour_cents'] = ratio_cents(profit, hundredths)
             entry['per_hour'] = plain(entry['per_hour_cents'])
+        after_margin, after_why = _margin(profit - labour, income_cents)
+        basis = profit - labour if on else profit
+        entry.update(after_labour_margin=after_margin, after_labour_margin_not_computable=after_why, basis_profit_cents=basis,
+                     basis_profit=plain(basis), basis_margin=after_margin if on else margin,
+                     basis_margin_not_computable=after_why if on else why, labour_incomplete='yes' if on and unrated else 'no')
         clients.append(entry)
     income_all, cost_all = sum(entry['income_cents'] for entry in clients), sum(entry['cost_cents'] for entry in clients)
     margin, why = _margin(income_all - cost_all, income_all)
@@ -583,13 +606,29 @@ def tally(raw: bytes, fated: object) -> dict:
               'margin_not_computable': why, 'hundredths': sum(entry['hundredths'] for entry in clients),
               'hours': plain(sum(entry['hundredths'] for entry in clients)),
               'unrated_hours_rows': sum(1 for row in rows if row['fate'] == 'counted' and row['kind'] == 'hours' and row['rated'] == 'no')}
+    labour_all = sum(entry['labour_cents'] for entry in clients)
+    unrated_all = sum(entry['unrated_hundredths'] for entry in clients)
+    after_all = income_all - cost_all - labour_all
+    after_margin, after_why = _margin(after_all, income_all)
+    totals.update(labour_cents=labour_all, labour=plain(labour_all), rated_hours=plain(totals['hundredths'] - unrated_all),
+                  unrated_hundredths=unrated_all, unrated_hours=plain(unrated_all), after_labour_cents=after_all, after_labour=plain(after_all),
+                  after_labour_margin=after_margin, after_labour_margin_not_computable=after_why,
+                  basis_profit_cents=after_all if on else income_all - cost_all,
+                  labour_incomplete_clients=sum(1 for entry in clients if entry['labour_incomplete'] == 'yes'))
+    over_hours = [row for row in overhead_rows if row['kind'] == 'hours']
+    over_rated = [row for row in over_hours if row['rated'] == 'yes']
+    over_labour = {'labour_cents': sum(row['labour_cents'] for row in over_rated), 'rated_hundredths': sum(row['units'] for row in over_rated),
+                   'unrated_hundredths': sum(row['units'] for row in over_hours) - sum(row['units'] for row in over_rated)}
+    over_labour.update(labour=plain(over_labour['labour_cents']), rated_hours=plain(over_labour['rated_hundredths']),
+                       unrated_hours=plain(over_labour['unrated_hundredths']))
     return {'ran': 'yes', 'business': _name(data.get('business')), 'period': {'from': data['period']['from'], 'to': data['period']['to']},
             'settings': settings(data), 'clients': clients, 'totals': totals, 'unlisted': unlisted,
             'noname': [{'kind': row['kind'], 'row': row['row'], 'units': row['units'], 'text': row['text'], 'reason': row['reason']}
                        for row in rows if row['fate'] == 'unassigned' and row['owner'] == 'NONAME'],
             'overhead': {'cost': part([row for row in overhead_rows if row['kind'] == 'cost']),
                          'hours': part([row for row in overhead_rows if row['kind'] == 'hours']),
-                         'cost_rows_with_no_client': sum(1 for row in overhead_rows if row['kind'] == 'cost' and row['reason'] == 'no client named')},
+                         'cost_rows_with_no_client': sum(1 for row in overhead_rows if row['kind'] == 'cost' and row['reason'] == 'no client named'),
+                         **over_labour},
             'outside': {kind: part([row for row in rows if row['fate'] == 'outside-period' and row['kind'] == kind]) for kind, _k, _f in KINDS},
             'excluded': [{'kind': row['kind'], 'row': row['row'], 'units': row['units'], 'text': row['text'], 'reason': row['reason']}
                          for row in rows if row['fate'] == 'excluded']}
@@ -599,21 +638,29 @@ def tally(raw: bytes, fated: object) -> dict:
 def overhead(tallied: object) -> dict:
     """The skill: Client Overhead = Total Overhead * (Client Revenue / Total Revenue). Done only when the file states
     that basis ("revenue share"). The base is the income counted for clients with income above zero; cents by largest
-    remainder so the parts add up to the overhead. Otherwise overhead stays unallocated and nothing after it is given."""
+    remainder so the parts add up to the overhead. Otherwise overhead stays unallocated and nothing after it is given.
+    When labour is counted in the margins, the labour of hours tagged as overhead is part of the overhead that is
+    allocated, and each client's profit after overhead is after its own labour too."""
     if not isinstance(tallied, dict) or tallied.get('ran') != 'yes':
         return {'ran': 'no', 'allocated': 'no', 'rows': []}
-    total = tallied['overhead']['cost']['units']
     chosen = tallied['settings']
+    on = chosen['labour'] == 'yes'
     weights = [max(entry['income_cents'], 0) for entry in tallied['clients']]
-    out = {'ran': 'yes', 'basis': chosen['basis'], 'basis_origin': chosen['basis_origin'], 'overhead_cents': total, 'overhead': plain(total),
-           'overhead_rows': tallied['overhead']['cost']['rows'], 'base_cents': sum(weights), 'base': plain(sum(weights)), 'rows': []}
+    allocating = chosen['basis'] == 'revenue share' and sum(weights) > 0
+    costs = tallied['overhead']['cost']['units']
+    extra = tallied['overhead']['labour_cents'] if on and allocating else 0
+    total = costs + extra
+    out = {'ran': 'yes', 'basis': chosen['basis'], 'basis_origin': chosen['basis_origin'], 'labour': chosen['labour'], 'overhead_cents': total,
+           'overhead': plain(total), 'overhead_cost_cents': costs, 'overhead_cost': plain(costs), 'overhead_labour_cents': extra,
+           'overhead_labour': plain(extra), 'overhead_rows': tallied['overhead']['cost']['rows'], 'base_cents': sum(weights),
+           'base': plain(sum(weights)), 'rows': []}
     if chosen['basis'] != 'revenue share':
         return dict(out, allocated='no', why_not=chosen['basis_origin'] if chosen['basis_origin'] != 'stated in the file' else 'the file says the basis is none')
-    if sum(weights) <= 0:
+    if not allocating:
         return dict(out, allocated='no', why_not='no client has income to share by')
     parts = allocate(total, weights)
     for entry, share in zip(tallied['clients'], parts):
-        profit = entry['direct_profit_cents'] - share
+        profit = entry['basis_profit_cents'] - share
         margin, why = _margin(profit, entry['income_cents'])
         row = {'id': entry['id'], 'name': entry['name'], 'allocated_cents': share, 'allocated': plain(share), 'profit_cents': profit,
                'profit': plain(profit), 'margin': margin, 'margin_not_computable': why}
@@ -621,56 +668,66 @@ def overhead(tallied: object) -> dict:
             row['per_hour_cents'] = ratio_cents(profit, entry['hundredths'])
             row['per_hour'] = plain(row['per_hour_cents'])
         out['rows'].append(row)
-    profit_all = tallied['totals']['direct_profit_cents'] - total
+    profit_all = tallied['totals']['basis_profit_cents'] - total
     margin, why = _margin(profit_all, tallied['totals']['income_cents'])
     return dict(out, allocated='yes', allocated_cents=sum(parts), allocated_total=plain(sum(parts)), profit_cents=profit_all,
                 profit=plain(profit_all), margin=margin, margin_not_computable=why)
 
 
-
 def _basis_rows(tallied: dict, shared: dict) -> tuple:
-    """(what the margin is on, [(id, name, profit cents, income cents, margin text, why not)]): after overhead when it
-    was allocated, the direct margin when it was not."""
+    """(what the margin is on, [(id, name, profit cents, income cents, margin text, why not, labour incomplete, unrated hours)]):
+    after overhead when it was allocated, before it when it was not; after labour when the file counts labour in the margins."""
+    on = tallied['settings']['labour'] == 'yes'
     if isinstance(shared, dict) and shared.get('allocated') == 'yes':
         after = {row['id']: row for row in shared['rows']}
-        return 'margin after overhead', [(entry['id'], entry['name'], after[entry['id']]['profit_cents'], entry['income_cents'],
-                                          after[entry['id']]['margin'], after[entry['id']]['margin_not_computable']) for entry in tallied['clients']]
-    return 'direct margin', [(entry['id'], entry['name'], entry['direct_profit_cents'], entry['income_cents'], entry['direct_margin'],
-                              entry['margin_not_computable']) for entry in tallied['clients']]
-
+        return 'margin after overhead and labour' if on else 'margin after overhead', [
+            (entry['id'], entry['name'], after[entry['id']]['profit_cents'], entry['income_cents'], after[entry['id']]['margin'],
+             after[entry['id']]['margin_not_computable'], entry['labour_incomplete'], entry['unrated_hours']) for entry in tallied['clients']]
+    return 'margin after labour' if on else 'direct margin', [
+        (entry['id'], entry['name'], entry['basis_profit_cents'], entry['income_cents'], entry['basis_margin'], entry['basis_margin_not_computable'],
+         entry['labour_incomplete'], entry['unrated_hours']) for entry in tallied['clients']]
 
 
 def rank(tallied: object, shared: object) -> dict:
     """The skill: "Rank clients by profit margin, not just revenue." Highest margin first, on the exact ratio (not the
     rounded text); equal margins: the larger profit first, then the order of the client list. A client with no
-    computable margin is not ranked."""
+    computable margin is not ranked. When labour is counted in the margins, a client with hours that have no rate is
+    not ranked either: its labour is understated, so its margin is too high by an unknown amount."""
     if not isinstance(tallied, dict) or tallied.get('ran') != 'yes':
-        return {'ran': 'no', 'ranked': [], 'unranked': []}
+        return {'ran': 'no', 'ranked': [], 'unranked': [], 'incomplete': []}
     on, rows = _basis_rows(tallied, shared)
-    able = [row for row in rows if row[3] > 0]
+    able = [row for row in rows if row[3] > 0 and row[6] != 'yes']
     able.sort(key=lambda row: (-Fraction(row[2], row[3]), -row[2], row[0]))
     return {'ran': 'yes', 'on': on,
             'ranked': [{'rank': place, 'id': row[0], 'name': row[1], 'margin': row[4]} for place, row in enumerate(able, 1)],
+            'incomplete': [{'id': row[0], 'name': row[1], 'margin': row[4], 'unrated_hours': row[7]} for row in rows if row[3] > 0 and row[6] == 'yes'],
             'unranked': [{'id': row[0], 'name': row[1], 'why': row[5]} for row in rows if row[3] <= 0]}
-
 
 
 def low_margin(tallied: object, shared: object) -> dict:
     """The skill: "Flag clients with margins below 20% as candidates for price renegotiation or scope reduction." The
-    mark is the file's when it states one, else the skill's 20. Below means the exact margin is under the mark."""
+    mark is the file's when it states one, else the skill's 20. Below means the exact margin is under the mark. A
+    client whose labour is incomplete has a margin that is too high: when even that margin is below the mark the
+    client is below it for certain ("yes"); otherwise nothing can be said ("incomplete")."""
     if not isinstance(tallied, dict) or tallied.get('ran') != 'yes':
         return {'ran': 'no', 'rows': [], 'below': []}
     on, rows = _basis_rows(tallied, shared)
     mark = Decimal(tallied['settings']['low_margin'])
     out = []
-    for label, _name_, profit, income, _margin_, _why in rows:
-        out.append({'id': label, 'below': 'not computable' if income <= 0 else ('yes' if Decimal(profit) * 100 < mark * income else 'no')})
+    for label, _name_, profit, income, _margin_, _why, incomplete, _unrated in rows:
+        if income <= 0:
+            below = 'not computable'
+        elif Decimal(profit) * 100 < mark * income:
+            below = 'yes'
+        else:
+            below = 'incomplete' if incomplete == 'yes' else 'no'
+        out.append({'id': label, 'below': below})
     return {'ran': 'yes', 'on': on, 'mark': tallied['settings']['low_margin'], 'mark_origin': tallied['settings']['low_margin_origin'],
             'rows': out, 'below': [row['id'] for row in out if row['below'] == 'yes'],
             'below_count': sum(1 for row in out if row['below'] == 'yes'),
             'computable': sum(1 for row in out if row['below'] != 'not computable'),
-            'not_computable': sum(1 for row in out if row['below'] == 'not computable')}
-
+            'not_computable': sum(1 for row in out if row['below'] == 'not computable'),
+            'labour_incomplete': tallied['totals']['labour_incomplete_clients']}
 
 
 def export(fated: object) -> str:
@@ -700,61 +757,87 @@ def _half_away(value: Fraction) -> int:
 def tie(tallied: object, shared: object, ranked: object, low: object, exported: str) -> dict:
     """Every figure again, from the export alone and by other code: grouped by the client column, added as fractions,
     rounded by the tie-out's own rounding, overhead shared by sorting on the fractional parts, the order found by
-    comparing each pair. They must equal the tally, the overhead, the rank and the low-margin files exactly."""
+    comparing each pair. They must equal the tally, the overhead, the rank and the low-margin files exactly. Labour
+    (hours times rate, each row to the cent) is recomputed here too, and taken off the profit when the file says so."""
     if not isinstance(tallied, dict) or tallied.get('ran') != 'yes':
         return {'ok': True, 'ran': 'no', 'checked': 0, 'mismatches': []}
+    on = tallied['settings']['labour'] == 'yes'
+
+    def blank() -> dict:
+        return {'income': Fraction(0), 'cost': Fraction(0), 'hours': Fraction(0), 'labour': Fraction(0), 'unrated': Fraction(0)}
     sums: dict = {}
     for row in csv.DictReader(io.StringIO(exported)):
         if row['kind'] == 'none':
             continue
-        mine = sums.setdefault(row['client'], {'income': Fraction(0), 'cost': Fraction(0), 'hours': Fraction(0), 'labour': Fraction(0)})
+        mine = sums.setdefault(row['client'], blank())
         if row['kind'] == 'hours':
             mine['hours'] += Fraction(row['hours'])
             if row['rate'] != '':
                 mine['labour'] += Fraction(_half_away(Fraction(row['hours']) * Fraction(row['rate']) * 100), 100)
+            else:
+                mine['unrated'] += Fraction(row['hours'])
         else:
             mine[row['kind']] += Fraction(row['amount'])
     mismatches, checked = [], 0
+
     def same(who: str, what: str, mine: object, theirs: object) -> None:
         nonlocal checked
         checked += 1
         if mine != theirs:
             mismatches.append({'who': who, 'figure': what, 'from_export': str(mine), 'level': str(theirs)})
+
     def pct(profit: Fraction, income: Fraction) -> str:
         if income <= 0:
             return ''
         tenths = _half_away(profit / income * 1000)
         return ('-' if tenths < 0 else '') + '%d.%d' % divmod(abs(tenths), 10)
-    zero = {'income': Fraction(0), 'cost': Fraction(0), 'hours': Fraction(0), 'labour': Fraction(0)}
-    figures = {}
+    figures, direct, unfinished = {}, {}, set()
     for entry in tallied['clients']:
-        mine = sums.pop(entry['id'], zero)
+        mine = sums.pop(entry['id'], blank())
         profit = mine['income'] - mine['cost']
-        figures[entry['id']] = (mine, profit)
+        less = profit - mine['labour']
+        direct[entry['id']] = profit
+        figures[entry['id']] = (mine, less if on else profit)
+        if on and mine['unrated'] > 0:
+            unfinished.add(entry['id'])
         same(entry['id'], 'income', mine['income'] * 100, entry['income_cents'])
         same(entry['id'], 'direct costs', mine['cost'] * 100, entry['cost_cents'])
         same(entry['id'], 'direct profit', profit * 100, entry['direct_profit_cents'])
         same(entry['id'], 'direct margin', pct(profit, mine['income']), entry['direct_margin'])
         same(entry['id'], 'hours', mine['hours'] * 100, entry['hundredths'])
+        same(entry['id'], 'hours with no rate', mine['unrated'] * 100, entry['unrated_hundredths'])
         same(entry['id'], 'labour', mine['labour'] * 100, entry['labour_cents'])
+        same(entry['id'], 'profit after labour', less * 100, entry['after_labour_cents'])
+        same(entry['id'], 'margin after labour', pct(less, mine['income']), entry['after_labour_margin'])
+        same(entry['id'], 'labour incomplete', 'yes' if entry['id'] in unfinished else 'no', entry['labour_incomplete'])
         same(entry['id'], 'direct profit per hour', _half_away(profit * 100 / mine['hours']) if mine['hours'] > 0 else None, entry.get('per_hour_cents'))
-    over = sums.pop('OVERHEAD', zero)
+    over = sums.pop('OVERHEAD', blank())
     same('overhead', 'total', over['cost'] * 100, tallied['overhead']['cost']['units'])
     same('overhead', 'hours', over['hours'] * 100, tallied['overhead']['hours']['units'])
+    same('overhead', 'labour', over['labour'] * 100, tallied['overhead']['labour_cents'])
+    same('overhead', 'hours with no rate', over['unrated'] * 100, tallied['overhead']['unrated_hundredths'])
     for client in sums:
         mismatches.append({'who': client, 'figure': 'rows in the export for nobody on the list', 'from_export': 'present', 'level': 'absent'})
     income_all = sum(mine['income'] for mine, _profit in figures.values())
+    direct_all = sum(direct.values())
     profit_all = sum(profit for _mine, profit in figures.values())
     same('all clients', 'income', income_all * 100, tallied['totals']['income_cents'])
-    same('all clients', 'direct profit', profit_all * 100, tallied['totals']['direct_profit_cents'])
-    same('all clients', 'direct margin', pct(profit_all, income_all), tallied['totals']['direct_margin'])
+    same('all clients', 'direct profit', direct_all * 100, tallied['totals']['direct_profit_cents'])
+    same('all clients', 'direct margin', pct(direct_all, income_all), tallied['totals']['direct_margin'])
+    labour_all = sum(mine['labour'] for mine, _profit in figures.values())
+    same('all clients', 'labour', labour_all * 100, tallied['totals']['labour_cents'])
+    same('all clients', 'profit after labour', (direct_all - labour_all) * 100, tallied['totals']['after_labour_cents'])
+    same('all clients', 'margin after labour', pct(direct_all - labour_all, income_all), tallied['totals']['after_labour_margin'])
+    same('all clients', 'hours with no rate', sum(mine['unrated'] for mine, _profit in figures.values()) * 100, tallied['totals']['unrated_hundredths'])
     final = {label: (profit, mine['income']) for label, (mine, profit) in figures.items()}
     allocated = isinstance(shared, dict) and shared.get('allocated') == 'yes'
     if allocated:
+        pool = over['cost'] + (over['labour'] if on else Fraction(0))
+        same('overhead', 'what is allocated', pool * 100, shared['overhead_cents'])
         base = sum(max(mine['income'], Fraction(0)) for mine, _profit in figures.values())
-        exact = {label: over['cost'] * 100 * max(mine['income'], Fraction(0)) / base for label, (mine, _profit) in figures.items()}
+        exact = {label: pool * 100 * max(mine['income'], Fraction(0)) / base for label, (mine, _profit) in figures.items()}
         floors = {label: value.numerator // value.denominator for label, value in exact.items()}
-        left = int(over['cost'] * 100) - sum(floors.values())
+        left = int(pool * 100) - sum(floors.values())
         order = sorted(exact, key=lambda label: (-(exact[label] - floors[label]), label))
         for label in order[:left]:
             floors[label] += 1
@@ -768,61 +851,83 @@ def tie(tallied: object, shared: object, ranked: object, low: object, exported: 
             same(label, 'profit after overhead per hour', _half_away(after * 100 / mine['hours']) if mine['hours'] > 0 else None,
                  theirs[label].get('per_hour_cents'))
         same('all clients', 'overhead allocated', sum(floors.values()), shared['allocated_cents'])
-        same('all clients', 'profit after overhead', (profit_all - over['cost']) * 100, shared['profit_cents'])
-        same('all clients', 'margin after overhead', pct(profit_all - over['cost'], income_all), shared['margin'])
-    # the order: nobody ranked lower has a higher margin; everybody with income is ranked once
+        same('all clients', 'profit after overhead', (profit_all - pool) * 100, shared['profit_cents'])
+        same('all clients', 'margin after overhead', pct(profit_all - pool, income_all), shared['margin'])
+    # the order: nobody ranked lower has a higher margin; everybody with income and complete labour is ranked once
     places = [row['id'] for row in (ranked or {}).get('ranked') or []]
-    same('rank', 'who is ranked', sorted(places), sorted(label for label, (_profit, income) in final.items() if income > 0))
+    same('rank', 'who is ranked', sorted(places), sorted(label for label, (_profit, income) in final.items() if income > 0 and label not in unfinished))
+    same('rank', 'who is left out because labour is incomplete', sorted(row['id'] for row in (ranked or {}).get('incomplete') or []),
+         sorted(label for label, (_profit, income) in final.items() if income > 0 and label in unfinished))
     same('rank', 'the margins shown', [row['margin'] for row in (ranked or {}).get('ranked') or []], [pct(*final[label]) for label in places if label in final])
+    same('rank', 'the margins shown for incomplete labour', [row['margin'] for row in (ranked or {}).get('incomplete') or []],
+         [pct(*final[row['id']]) for row in (ranked or {}).get('incomplete') or [] if row['id'] in final])
     for upper, lower in zip(places, places[1:]):
         if upper in final and lower in final:
             same('rank', '%s is not below %s' % (upper, lower), final[upper][0] * final[lower][1] >= final[lower][0] * final[upper][1], True)
     mark = Fraction((low or {}).get('mark') or '0')
     below = sorted(label for label, (profit, income) in final.items() if income > 0 and profit * 100 < mark * income)
     same('low margin', 'who is below the mark', below, sorted((low or {}).get('below') or []))
-    same('low margin', 'what the margin is on', (low or {}).get('on'), 'margin after overhead' if allocated else 'direct margin')
-    same('rank', 'what the margin is on', (ranked or {}).get('on'), 'margin after overhead' if allocated else 'direct margin')
+    same('low margin', 'who cannot be judged because labour is incomplete',
+         sorted(label for label, (profit, income) in final.items() if income > 0 and label in unfinished and label not in below),
+         sorted(row['id'] for row in (low or {}).get('rows') or [] if row['below'] == 'incomplete'))
+    name = ('margin after overhead and labour' if on else 'margin after overhead') if allocated else ('margin after labour' if on else 'direct margin')
+    same('low margin', 'what the margin is on', (low or {}).get('on'), name)
+    same('rank', 'what the margin is on', (ranked or {}).get('on'), name)
     return {'ok': not mismatches, 'ran': 'yes', 'checked': checked, 'mismatches': mismatches}
-
 
 
 # ---- the skill's table, as a CSV, and its gate ---------------------------------------------------------------------
 
 
 TABLE_HEAD = ['client', 'income', 'direct_costs', 'overhead_allocated', 'profit', 'margin_percent', 'rank', 'below_mark', 'hours', 'profit_per_hour']
+TABLE_HEAD_LABOUR = TABLE_HEAD[:3] + ['labour'] + TABLE_HEAD[3:] + ['labour_incomplete']
 
 
 
 def table(tallied: object, shared: object, ranked: object, low: object) -> str:
     """The table the skill draws (client, revenue, direct costs, overhead allocated, profit, margin) with a TOTAL row,
-    as a CSV. Empty cells where a figure does not exist: overhead not allocated, a margin not computable, no hours."""
+    as a CSV. Empty cells where a figure does not exist: overhead not allocated, a margin not computable, no hours, no
+    rank. When labour is counted in the margins there is a labour column, profit is after it, and a last column says
+    whether the client's labour is incomplete."""
     out = io.StringIO()
     writer = csv.writer(out, lineterminator='\n')
-    writer.writerow(TABLE_HEAD)
     if not isinstance(tallied, dict) or tallied.get('ran') != 'yes':
+        writer.writerow(TABLE_HEAD)
         writer.writerow(['NOT COMPUTED: the starter file is not usable'] + [''] * (len(TABLE_HEAD) - 1))
         return out.getvalue()
+    on = tallied['settings']['labour'] == 'yes'
+    writer.writerow(TABLE_HEAD_LABOUR if on else TABLE_HEAD)
     allocated = shared.get('allocated') == 'yes'
     after = {row['id']: row for row in shared['rows']}
     places = {row['id']: row['rank'] for row in ranked['ranked']}
     below = {row['id']: row['below'] for row in low['rows']}
     for entry in tallied['clients']:
         mine = after.get(entry['id'])
-        writer.writerow([entry['name'], entry['income'], entry['costs'], mine['allocated'] if allocated else '',
-                         mine['profit'] if allocated else entry['direct_profit'], mine['margin'] if allocated else entry['direct_margin'],
-                         places.get(entry['id'], ''), below[entry['id']], entry['hours'],
-                         (mine.get('per_hour', '') if allocated else entry.get('per_hour', ''))])
+        if allocated:
+            per_hour = mine.get('per_hour', '')
+        elif on:
+            per_hour = plain(ratio_cents(entry['basis_profit_cents'], entry['hundredths'])) if entry['hundredths'] > 0 else ''
+        else:
+            per_hour = entry.get('per_hour', '')
+        row = [entry['name'], entry['income'], entry['costs'], mine['allocated'] if allocated else '',
+               mine['profit'] if allocated else entry['basis_profit'], mine['margin'] if allocated else entry['basis_margin'],
+               places.get(entry['id'], ''), below[entry['id']], entry['hours'], per_hour]
+        writer.writerow(row[:3] + [entry['labour']] + row[3:] + [entry['labour_incomplete']] if on else row)
     totals = tallied['totals']
-    writer.writerow(['TOTAL', totals['income'], totals['costs'], shared['allocated_total'] if allocated else '',
-                     shared['profit'] if allocated else totals['direct_profit'], shared['margin'] if allocated else totals['direct_margin'],
-                     '', '', totals['hours'], ''])
+    if allocated:
+        profit, margin = shared['profit'], shared['margin']
+    else:
+        profit = plain(totals['basis_profit_cents'])
+        margin = totals['after_labour_margin'] if on else totals['direct_margin']
+    row = ['TOTAL', totals['income'], totals['costs'], shared['allocated_total'] if allocated else '', profit, margin, '', '', totals['hours'], '']
+    writer.writerow(row[:3] + [totals['labour']] + row[3:] + ['yes' if totals['labour_incomplete_clients'] else 'no'] if on else row)
     return out.getvalue()
 
 
-
 def table_gate(written: str, tallied: object, shared: object, exported: str) -> dict:
-    """The table holds one row per client and a TOTAL; in every row profit = income - direct costs - overhead; the
-    columns add up to the TOTAL row; and income and direct costs per client equal the export's, added here again."""
+    """The table holds one row per client and a TOTAL; in every row profit = income - direct costs - labour (when the
+    table has that column) - overhead; the columns add up to the TOTAL row; and income, direct costs and labour per
+    client equal the export's, added here again. The overhead column may hold overhead labour that is no client's own."""
     if not isinstance(tallied, dict) or tallied.get('ran') != 'yes':
         return {'ok': True, 'ran': 'no', 'wrong': [], 'rows': 0}
     rows = list(csv.DictReader(io.StringIO(written)))
@@ -830,19 +935,31 @@ def table_gate(written: str, tallied: object, shared: object, exported: str) -> 
     if [row['client'] for row in rows] != [entry['name'] for entry in tallied['clients']] + ['TOTAL']:
         wrong.append('the rows are not the clients of the list, in order, and a TOTAL')
         return {'ok': False, 'ran': 'yes', 'wrong': wrong, 'rows': len(rows)}
+    with_labour = bool(rows) and 'labour' in rows[0]
+    if with_labour != (tallied['settings']['labour'] == 'yes'):
+        wrong.append('the table has a labour column when the file does not count labour in the margins, or the other way round')
     sums: dict = {}
     for row in csv.DictReader(io.StringIO(exported)):
         if row['kind'] in ('income', 'cost'):
             sums[(row['client'], row['kind'])] = sums.get((row['client'], row['kind']), Decimal(0)) + Decimal(row['amount'])
+        elif row['kind'] == 'hours' and row['rate'] != '':
+            cost = (Decimal(row['hours']) * Decimal(row['rate'])).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+            sums[(row['client'], 'labour')] = sums.get((row['client'], 'labour'), Decimal(0)) + cost
     columns = {'income': Decimal(0), 'direct_costs': Decimal(0), 'overhead_allocated': Decimal(0), 'profit': Decimal(0)}
+    if with_labour:
+        columns['labour'] = Decimal(0)
     for entry, row in zip(tallied['clients'], rows):
-        share = Decimal(row['overhead_allocated'] or '0')
-        if Decimal(row['income']) - Decimal(row['direct_costs']) - share != Decimal(row['profit']):
-            wrong.append('%s: profit is not income less direct costs less overhead' % row['client'])
+        share, labour = Decimal(row['overhead_allocated'] or '0'), Decimal(row.get('labour') or '0')
+        if Decimal(row['income']) - Decimal(row['direct_costs']) - labour - share != Decimal(row['profit']):
+            wrong.append('%s: profit is not income less direct costs less labour less overhead' % row['client'])
         if Decimal(row['income']) != sums.get((entry['id'], 'income'), Decimal(0)) or Decimal(row['direct_costs']) != sums.get((entry['id'], 'cost'), Decimal(0)):
             wrong.append('%s: income or direct costs differ from the export' % row['client'])
+        if with_labour and labour != sums.get((entry['id'], 'labour'), Decimal(0)):
+            wrong.append('%s: labour differs from the hours and rates of the export' % row['client'])
         if (row['margin_percent'] == '') != (Decimal(row['income']) <= 0):
             wrong.append('%s: a margin is given without income, or missing with income' % row['client'])
+        if with_labour and row['labour_incomplete'] == 'yes' and row['rank'] != '':
+            wrong.append('%s: ranked although its labour is incomplete' % row['client'])
         for column in columns:
             columns[column] += Decimal(row[column] or '0')
     last = rows[-1]
@@ -852,7 +969,6 @@ def table_gate(written: str, tallied: object, shared: object, exported: str) -> 
     if (last['overhead_allocated'] == '') != (shared.get('allocated') != 'yes'):
         wrong.append('overhead is shown allocated when it was not, or the other way round')
     return {'ok': not wrong, 'ran': 'yes', 'wrong': wrong, 'rows': len(rows)}
-
 
 
 # ---- names not in the list: a model may point at a client; that is a mark ---------------------------------------
@@ -922,6 +1038,18 @@ def _hours(units: int) -> str:
 
 
 
+LABOUR_YES = "Labour is counted in the margins: yes, at the file's rates."
+LABOUR_NO = 'Labour is counted in the margins: no (stated in the file): shown beside them.'
+LABOUR_RULE_NO = ("Labour at the file's rates is shown beside the direct profit and is not part of any margin or rank: the skill counts hours "
+                  'only for a profit per hour.')
+LABOUR_RULE_YES = ('Labour is counted in the margins because the file says so. Labour is hours times the rate of the row, each row rounded half '
+                   'up to the cent, and is a cost of the client: profit and margin after labour, the rank and the low-margin mark include it; '
+                   'the direct figures without it stay beside them. Hours with no rate cannot be costed and are never taken as zero: the '
+                   "client's margin is marked INCOMPLETE and the client is not ranked. Hours tagged as overhead: their labour is part of the "
+                   'overhead that is allocated when the file states an allocation basis, and is shown unallocated when it does not; overhead '
+                   'hours with no rate are a known failure. The skill itself counts hours only for a profit per hour.')
+
+
 def _pct(text: str, why: str) -> str:
     return text + '%' if text else 'NOT COMPUTABLE (%s)' % why
 
@@ -930,7 +1058,10 @@ def _pct(text: str, why: str) -> str:
 def fig_totals(tallied: object, shared: object, low: object, fates_check: object) -> str:
     if not isinstance(tallied, dict) or tallied.get('ran') != 'yes':
         return 'TT01: No totals: the starter file is not usable.\n'
-    totals, kinds = tallied['totals'], fates_check['kinds']
+    totals, kinds, chosen = tallied['totals'], fates_check['kinds'], tallied['settings']
+    on = chosen['labour'] == 'yes'
+    short = ' INCOMPLETE (labour understated)' if on and totals['unrated_hundredths'] else ''
+
     def of_these(part: dict, word: str) -> str:
         return ' (of these, %s of %s)' % (_n(part['rows'], word), money(part['units'])) if part['rows'] else ''
     lines = ['%s, %s to %s.' % (tallied['business'] or 'Business not named', tallied['period']['from'], tallied['period']['to']),
@@ -938,10 +1069,23 @@ def fig_totals(tallied: object, shared: object, low: object, fates_check: object
              % (money(totals['income_cents']), _n(totals['income_rows'], 'row'), of_these(totals['refunds'], 'refund'), money(totals['cost_cents']),
                 _n(totals['cost_rows'], 'row'), of_these(totals['credits'], 'credit'), money(totals['direct_profit_cents']),
                 _pct(totals['direct_margin'], totals['margin_not_computable']))]
+    if on:
+        text = 'Labour counted for clients: %s for %s of %s hours' % (money(totals['labour_cents']), totals['rated_hours'], totals['hours'])
+        if totals['unrated_hundredths']:
+            text += '; %s hours have NO RATE and are not costed' % totals['unrated_hours']
+        lines += [LABOUR_YES, text + '. Profit after labour: %s; margin after labour %s%s.' % (
+            money(totals['after_labour_cents']), _pct(totals['after_labour_margin'], totals['after_labour_margin_not_computable']),
+            short if totals['after_labour_margin'] else '')]
+    elif chosen['labour_origin'] == 'stated in the file':
+        lines.append(LABOUR_NO)
     if shared['allocated'] == 'yes':
-        lines.append('Overhead: %s in %s. Allocated to clients: %s. Profit after overhead: %s; margin after overhead %s.'
-                     % (money(shared['overhead_cents']), _n(shared['overhead_rows'], 'row'), money(shared['allocated_cents']),
-                        money(shared['profit_cents']), _pct(shared['margin'], shared['margin_not_computable'])))
+        word = 'overhead and labour' if on else 'overhead'
+        pool = '%s in %s' % (money(shared['overhead_cost_cents']), _n(shared['overhead_rows'], 'row'))
+        if shared['overhead_labour_cents']:
+            pool += ', and overhead labour %s: together %s' % (money(shared['overhead_labour_cents']), money(shared['overhead_cents']))
+        lines.append('Overhead: %s. Allocated to clients: %s. Profit after %s: %s; margin after %s %s%s.'
+                     % (pool, money(shared['allocated_cents']), word, money(shared['profit_cents']), word,
+                        _pct(shared['margin'], shared['margin_not_computable']), short if shared['margin'] else ''))
     else:
         lines.append('Overhead: %s in %s, NOT ALLOCATED to any client (%s). No profit after overhead is given for any client.'
                      % (money(shared['overhead_cents']), _n(shared['overhead_rows'], 'row'), shared['why_not']))
@@ -962,10 +1106,10 @@ def fig_totals(tallied: object, shared: object, low: object, fates_check: object
                     _hours(mine['by_fate']['overhead']['units']), mine['by_fate']['overhead']['rows'], _hours(mine['by_fate']['unassigned']['units']),
                     mine['by_fate']['unassigned']['rows'], _hours(mine['by_fate']['outside-period']['units']), mine['by_fate']['outside-period']['rows'],
                     _hours(mine['by_fate']['excluded']['units']), mine['by_fate']['excluded']['rows']))
-    lines.append('Clients on file: %d. With a %s: %d. Margin not computable: %d. Below the mark of %s%% (%s): %d.'
-                 % (totals['clients'], low['on'], low['computable'], low['not_computable'], low['mark'], low['mark_origin'], low['below_count']))
+    lines.append('Clients on file: %d. With a %s: %d. Margin not computable: %d. Below the mark of %s%% (%s): %d.%s'
+                 % (totals['clients'], low['on'], low['computable'], low['not_computable'], low['mark'], low['mark_origin'], low['below_count'],
+                    ' Labour incomplete: %d.' % low['labour_incomplete'] if on else ''))
     return labelled('TT', lines)
-
 
 
 def fig_clients(tallied: object) -> str:
@@ -989,9 +1133,11 @@ def fig_clients(tallied: object) -> str:
 
 
 def fig_hours(tallied: object) -> str:
-    """HR: one line per client: hours, direct profit per hour, labour at the rates the file states."""
+    """HR: one line per client: hours, direct profit per hour, labour at the rates the file states; and, when the file
+    counts labour in the margins, profit and margin after labour."""
     if not isinstance(tallied, dict) or tallied.get('ran') != 'yes':
         return 'HR01: No hours were totalled: the starter file is not usable.\n'
+    on = tallied['settings']['labour'] == 'yes'
     lines = []
     for entry in tallied['clients']:
         if not entry['hundredths']:
@@ -1002,34 +1148,57 @@ def fig_hours(tallied: object) -> str:
             _hours(entry['rated_hundredths']), _hours(entry['hundredths']))
         if entry['unrated_hundredths']:
             text += '; %s hours have NO RATE and are not costed' % _hours(entry['unrated_hundredths'])
-        text += '; direct profit less that labour %s%s.' % (money(entry['after_labour_cents']), ' (incomplete)' if entry['unrated_hundredths'] else '')
+        if on:
+            text += '; profit after labour %s; margin after labour %s%s.' % (
+                money(entry['after_labour_cents']), _pct(entry['after_labour_margin'], entry['after_labour_margin_not_computable']),
+                ' INCOMPLETE (labour understated)' if entry['unrated_hundredths'] and entry['after_labour_margin'] else '')
+        else:
+            text += '; direct profit less that labour %s%s.' % (money(entry['after_labour_cents']), ' (incomplete)' if entry['unrated_hundredths'] else '')
         lines.append(text)
     return labelled('HR', lines) or 'HR01: No clients are listed.\n'
 
+
+def _overhead_labour_line(tallied: dict, shared: dict) -> list:
+    """When labour is counted in the margins and there are hours tagged as overhead: what their labour is and where it went."""
+    mine = tallied['overhead']
+    if tallied['settings']['labour'] != 'yes' or not mine['hours']['rows']:
+        return []
+    text = 'Overhead labour: %s hours in %s tagged as overhead; %s at the file\'s rates for %s of them' % (
+        _hours(mine['hours']['units']), _n(mine['hours']['rows'], 'row'), money(mine['labour_cents']), mine['rated_hours'])
+    text += ', part of the overhead allocated above' if shared['allocated'] == 'yes' else ', NOT ALLOCATED and in no client\'s figures'
+    if mine['unrated_hundredths']:
+        text += '; %s hours have NO RATE and are not costed: overhead is understated' % mine['unrated_hours']
+    return [text + '.']
 
 
 def fig_overhead(tallied: object, shared: object) -> str:
     """OH: how overhead was allocated, then one line per client with the allocated figures, apart from the direct ones."""
     if not isinstance(tallied, dict) or tallied.get('ran') != 'yes':
         return 'OH01: No overhead was totalled: the starter file is not usable.\n'
+    on = tallied['settings']['labour'] == 'yes'
     blank = tallied['overhead']['cost_rows_with_no_client']
     note = ' Of the overhead rows, %s no client at all; by the skill\'s rule a cost tied to no client is overhead.' % (
         '%d name' % blank if blank != 1 else '%d names' % blank) if blank else ''
     if shared['allocated'] != 'yes':
         return labelled('OH', ['Overhead of %s is NOT ALLOCATED: %s. It is in no client\'s figures. The skill allocates by income share; '
-                               'this level does so only when the file says so.%s' % (money(shared['overhead_cents']), shared['why_not'], note)])
-    lines = ['Overhead of %s is allocated by income share, the basis stated in the file (the skill\'s formula: overhead times the client\'s income '
+                               'this level does so only when the file says so.%s' % (money(shared['overhead_cents']), shared['why_not'], note)]
+                        + _overhead_labour_line(tallied, shared))
+    made_of = ' (overhead costs %s and overhead labour %s)' % (money(shared['overhead_cost_cents']), money(shared['overhead_labour_cents'])) \
+        if shared['overhead_labour_cents'] else ''
+    lines = ['Overhead of %s%s is allocated by income share, the basis stated in the file (the skill\'s formula: overhead times the client\'s income '
              'over the income of all clients, here %s). Cents are settled by largest remainder so that the parts add up to the whole.%s'
-             % (money(shared['overhead_cents']), money(shared['base_cents']), note)]
-    incomes = {entry['id']: entry['income_cents'] for entry in tallied['clients']}
+             % (money(shared['overhead_cents']), made_of, money(shared['base_cents']), note)] + _overhead_labour_line(tallied, shared)
+    by_id = {entry['id']: entry for entry in tallied['clients']}
+    word = 'overhead and labour' if on else 'overhead'
     for row in shared['rows']:
-        text = '%s: allocated overhead %s%s; profit after overhead %s; margin after overhead %s' % (
-            row['name'], money(row['allocated_cents']), '' if incomes[row['id']] > 0 else ' (no income to share by)', money(row['profit_cents']),
-            _pct(row['margin'], row['margin_not_computable']))
-        text += '; profit after overhead per hour %s.' % money(row['per_hour_cents']) if 'per_hour_cents' in row else '.'
+        entry = by_id[row['id']]
+        text = '%s: allocated overhead %s%s; profit after %s %s; margin after %s %s%s' % (
+            row['name'], money(row['allocated_cents']), '' if entry['income_cents'] > 0 else ' (no income to share by)', word, money(row['profit_cents']),
+            word, _pct(row['margin'], row['margin_not_computable']),
+            ' INCOMPLETE (labour understated)' if entry['labour_incomplete'] == 'yes' and row['margin'] else '')
+        text += '; profit after %s per hour %s.' % (word, money(row['per_hour_cents'])) if 'per_hour_cents' in row else '.'
         lines.append(text)
     return labelled('OH', lines)
-
 
 
 def fig_rank(ranked: object, low: object) -> str:
@@ -1037,20 +1206,31 @@ def fig_rank(ranked: object, low: object) -> str:
     if not isinstance(ranked, dict) or ranked.get('ran') != 'yes':
         return 'RK01: No ranking: the starter file is not usable.\n'
     below = {row['id']: row['below'] for row in low['rows']}
+    labour = 'labour' in ranked['on']
+    after_overhead = 'overhead' in ranked['on']
     lines = ['Ranked by %s, highest first (the skill: rank by margin, not by income). Equal margins: the larger profit first. The mark for a low '
-             'margin is %s%% (%s); a margin is compared before it is rounded.%s'
+             'margin is %s%% (%s); a margin is compared before it is rounded.%s%s'
              % (ranked['on'], low['mark'], low['mark_origin'],
-                '' if ranked['on'] == 'margin after overhead' else ' Overhead is not allocated, so the mark is held against the direct margin: '
-                'a client above it here can fall below it once overhead is shared.')]
+                '' if after_overhead else ' Overhead is not allocated, so the mark is held against the %s: '
+                'a client above it here can fall below it once overhead is shared.' % ranked['on'],
+                ' A client with hours that have no rate is not ranked: its labour is understated, so its margin is too high by an amount '
+                'nobody knows.' if labour else '')]
     for row in ranked['ranked']:
         text = 'Rank %d: %s, %s %s%%.' % (row['rank'], row['name'], ranked['on'], row['margin'])
         if below[row['id']] == 'yes':
             text += ' BELOW THE MARK of %s%%: by the skill, a candidate for price renegotiation or scope reduction.' % low['mark']
         lines.append(text)
+    for row in ranked.get('incomplete') or []:
+        text = 'Not ranked, labour incomplete: %s (%s %s%% with labour understated; %s hours have no rate).' % (
+            row['name'], ranked['on'], row['margin'], row['unrated_hours'])
+        if below[row['id']] == 'yes':
+            text += ' BELOW THE MARK of %s%% even so: by the skill, a candidate for price renegotiation or scope reduction.' % low['mark']
+        else:
+            text += ' Whether it is below the mark of %s%% cannot be said.' % low['mark']
+        lines.append(text)
     for row in ranked['unranked']:
         lines.append('Not ranked: %s (margin not computable: %s).' % (row['name'], row['why']))
     return labelled('RK', lines)
-
 
 
 def fig_excluded(tallied: object) -> str:
@@ -1115,6 +1295,14 @@ def fig_known(input_check: object, tallied: object, shared: object) -> str:
     if isinstance(tallied, dict) and tallied.get('ran') == 'yes':
         if shared['allocated'] != 'yes' and shared['overhead_cents']:
             doubts.append('Overhead of %s is not allocated (%s): every profit and margin here is before overhead.' % (money(shared['overhead_cents']), shared['why_not']))
+        chosen = tallied['settings']
+        if chosen['labour_origin'] == 'the file states a value this level does not know':
+            doubts.append('The file\'s setting for labour in the margins is not yes or no: labour was NOT counted in the margins, as if the '
+                          'file had said no.')
+        if chosen['labour'] == 'yes' and tallied['overhead']['unrated_hundredths']:
+            doubts.append('%s hours tagged as overhead have no rate: overhead labour is understated.' % tallied['overhead']['unrated_hours'])
+        if chosen['labour'] == 'yes' and shared['allocated'] != 'yes' and tallied['overhead']['labour_cents']:
+            doubts.append('Overhead labour of %s is not allocated and is in no client\'s figures.' % money(tallied['overhead']['labour_cents']))
         for entry in tallied['unlisted']:
             doubts.append('"%s" is not in the client list: its rows are in no client\'s figures.' % entry['name'])
         if tallied['noname']:
@@ -1129,8 +1317,7 @@ def fig_known(input_check: object, tallied: object, shared: object) -> str:
                  'Each row has one fate, tried in this order: excluded by the file with a reason; dated outside the period; a cost or hours row '
                  'tagged General or Overhead or naming no client is overhead (the skill: what cannot be tied to a client goes into overhead); a '
                  'name on the client list is counted; any other row is unassigned and is in no client\'s figures.',
-                 'Labour at the file\'s rates is shown beside the direct profit and is not part of any margin or rank: the skill counts hours '
-                 'only for a profit per hour.',
+                 LABOUR_RULE_YES if tallied['settings']['labour'] == 'yes' else LABOUR_RULE_NO,
                  'The skill says of its own method: allocating overhead by income share is simple but imperfect; a client with a large share of '
                  'income and little of the work is given too much overhead.',
                  'This level ranks and marks. It does not say which client to drop, where to raise a price or where to put sales effort: the '
@@ -1152,11 +1339,45 @@ def expected_counts(input_check: object, tallied: object, shared: object, ranked
     ran = isinstance(tallied, dict) and tallied.get('ran') == 'yes'
     clients = len(tallied['clients']) if ran else 0
     marks = len((suggested or {}).get('rows') or []) + len((suggested or {}).get('not_asked') or [])
-    return {'TT': 7 if ran else 1, 'CL': clients or 1, 'HR': clients or 1,
-            'OH': (1 + clients if shared.get('allocated') == 'yes' else 1) if ran else 1,
-            'RK': 1 + len(ranked['ranked']) + len(ranked['unranked']) if ran else 1, 'XC': excluded_count(tallied), 'MK': marks or 1,
+    chosen = tallied['settings'] if ran else {}
+    on = chosen.get('labour') == 'yes'
+    over_labour = 1 if ran and on and tallied['overhead']['hours']['rows'] else 0
+    return {'TT': (7 + (2 if on else (1 if chosen['labour_origin'] == 'stated in the file' else 0))) if ran else 1, 'CL': clients or 1, 'HR': clients or 1,
+            'OH': (1 + over_labour + (clients if shared.get('allocated') == 'yes' else 0)) if ran else 1,
+            'RK': 1 + len(ranked['ranked']) + len(ranked.get('incomplete') or []) + len(ranked['unranked']) if ran else 1,
+            'XC': excluded_count(tallied), 'MK': marks or 1,
             'KP': len((input_check or {}).get('problems') or []) if ran or (input_check or {}).get('problems') else 1}
 
+
+def labour_gate(raw: bytes, report: str) -> dict:
+    """Holds what the report says about labour to the setting, read here again from the starter file: with "yes" the
+    summary carries the line that says so and the rules carry the rule for it; with "no" (stated or not) the rules
+    carry the other rule and no line says yes; a stated "no" is in the summary too. And no margin "after labour" is
+    written unless the file says yes."""
+    data, _error = load(raw)
+    usable = isinstance(check_input(raw), dict) and check_input(raw).get('usable')
+    if data is None or not usable:
+        return {'ok': True, 'ran': 'no', 'wrong': [], 'setting': 'no'}
+    chosen = settings(data)
+    pasted = after('- ', report)
+    start, end = report.find('## Summary'), report.find('\n## ', report.find('## Summary') + 1)
+    summary = after('- ', report[start:end]) if start >= 0 else []
+    wrong = []
+    if chosen['labour'] == 'yes':
+        if LABOUR_YES not in summary:
+            wrong.append('the file counts labour in the margins and the summary does not say so')
+        if LABOUR_RULE_YES not in pasted or LABOUR_RULE_NO in pasted or LABOUR_NO in pasted:
+            wrong.append('the rules do not state how labour was counted, or state the other way')
+        if not any('margin after labour' in line or 'margin after overhead and labour' in line for line in pasted):
+            wrong.append('no figure after labour is in the report')
+    else:
+        if LABOUR_YES in pasted or LABOUR_RULE_YES in pasted or LABOUR_RULE_NO not in pasted:
+            wrong.append('the file does not count labour in the margins and the report says otherwise, or does not say')
+        if (LABOUR_NO in summary) != (chosen['labour_origin'] == 'stated in the file'):
+            wrong.append('the summary line about a stated "no" is missing, or is there without the file saying so')
+        if any('margin after labour' in line or 'margin after overhead and labour' in line for line in pasted):
+            wrong.append('a figure after labour is in the report although the file does not count labour in the margins')
+    return {'ok': not wrong, 'ran': 'yes', 'wrong': wrong, 'setting': chosen['labour'], 'setting_origin': chosen['labour_origin']}
 
 
 # ---- the report -------------------------------------------------------------------------------------------------
@@ -1246,15 +1467,19 @@ def quotes_gate(files: dict) -> dict:
 
 
 def receipt(report: str, input_check: object, fates_check: object, tallied: object, shared: object, low: object, tied: object,
-            table_check: object, suggested: object, figures_check: object, report_check: object, quotes_check: object) -> dict:
+            table_check: object, suggested: object, figures_check: object, report_check: object, quotes_check: object,
+            labour_check: object) -> dict:
     """`ready` is computed from the gates. `figures_complete` is "no" while a row is unassigned, overhead is not
-    allocated, a name was not asked about or the file had a problem: those are the owner's to settle. No advice."""
+    allocated, a name was not asked about, the file had a problem, or (when labour is counted in the margins) hours of a
+    client or of overhead have no rate: those are the owner's to settle. No advice."""
     def ok(value: object) -> bool:
         return isinstance(value, dict) and value.get('ok') is True
     ran = isinstance(tallied, dict) and tallied.get('ran') == 'yes'
+    on = ran and tallied['settings']['labour'] == 'yes'
     gates = {'fates': ok(fates_check), 'tie': ok(tied), 'table': ok(table_check), 'figures': ok(figures_check), 'report': ok(report_check),
-             'quotes': ok(quotes_check)}
+             'quotes': ok(quotes_check), 'labour': ok(labour_check)}
     kinds = (fates_check or {}).get('kinds') or {}
+
     def unassigned(kind: str) -> int:
         return ((kinds.get(kind) or {}).get('by_fate') or {}).get('unassigned', {}).get('rows', 0)
     known = {'input_problems': (input_check or {}).get('problem_count', 0),
@@ -1262,18 +1487,22 @@ def receipt(report: str, input_check: object, fates_check: object, tallied: obje
              'overhead_not_allocated': 1 if ran and shared.get('allocated') != 'yes' and shared.get('overhead_cents') else 0,
              'clients_with_no_computable_margin': sum(1 for row in (low or {}).get('rows') or [] if row['below'] == 'not computable'),
              'hours_rows_with_no_rate': tallied['totals']['unrated_hours_rows'] if ran else 0,
+             'clients_with_labour_incomplete': tallied['totals']['labour_incomplete_clients'] if on else 0,
+             'overhead_hours_with_no_rate': 1 if on and tallied['overhead']['unrated_hundredths'] else 0,
+             'overhead_labour_not_allocated': 1 if on and shared.get('allocated') != 'yes' and tallied['overhead']['labour_cents'] else 0,
              'duplicate_flags': sum(1 for entry in tallied['clients'] for flag in entry['flags'] if flag.startswith('the same date')) if ran else 0,
              'names_not_asked_about': len((suggested or {}).get('not_asked') or []),
              'suggestions_not_merged': (suggested or {}).get('suggested', 0), 'file_not_usable': 0 if ran else 1}
     blocking = ('input_problems', 'unassigned_income_rows', 'unassigned_cost_rows', 'unassigned_hours_rows', 'overhead_not_allocated',
-                'names_not_asked_about', 'file_not_usable')
+                'clients_with_labour_incomplete', 'overhead_hours_with_no_rate', 'overhead_labour_not_allocated', 'names_not_asked_about',
+                'file_not_usable')
     blocked = [name for name in blocking if known[name]]
     return {'ready': all(gates.values()), 'advice_given': False, 'gates': gates, 'figures_complete': 'no' if blocked else 'yes',
-            'blocked_by': blocked, 'clients': len(tallied['clients']) if ran else 0, 'clients_below_the_mark': (low or {}).get('below_count', 0),
+            'blocked_by': blocked, 'labour_in_margins': 'yes' if on else 'no', 'clients': len(tallied['clients']) if ran else 0,
+            'clients_below_the_mark': (low or {}).get('below_count', 0),
             'figures_tied_out': (tied or {}).get('checked', 0), 'quotes_held_to_a_store': (quotes_check or {}).get('quotes', 0),
             'known_failures': known, 'known_failure_count': sum(known.values()), 'word_count': len(report.split()),
-            'summary': 'Client profitability; figures complete: %s.' % ('no' if blocked else 'yes')}
-
+            'summary': 'Client profitability; labour in the margins: %s; figures complete: %s.' % ('yes' if on else 'no', 'no' if blocked else 'yes')}
 
 
 # ---- dispatch ------------------------------------------------------------------------------------------------
@@ -1378,12 +1607,14 @@ def run(station: str, root) -> str:
         return dump(report_quoted(text('out/report.md'), data('out/figures-store.json')))
     if station == 'cp-report-gate':
         return dump(report_gate(text('out/report.md'), data('out/figures-store.json')))
+    if station == 'cp-labour-gate':
+        return dump(labour_gate(raw(STARTER), text('out/report.md')))
     if station == 'cp-quotes-gate':
         return dump(quotes_gate({name: data('out/%s.json' % name) for name in ('figures-quoted', 'name-slots-quoted', 'report-quoted')}))
     if station == 'cp-receipt':
         return dump(receipt(text('out/report.md'), *(data('out/%s.json' % name) for name in (
             'input-check', 'fates-check', 'tally', 'overhead', 'low-margin', 'tie', 'table-check', 'suggestions', 'figures-check', 'report-check',
-            'quotes-check'))))
+            'quotes-check', 'labour-check'))))
     raise ValueError('Station contract mismatch')
 
 
