@@ -189,6 +189,12 @@ def _get_prefix_response(path: str, service) -> tuple[int, object, str] | None:
             return 200, service.owl_runners.get(rest), 'application/json'
         except (ValueError, OSError) as exc:
             return 404, {'error': str(exc)[:500]}, 'application/json'
+    if path.startswith('/api/programs/runs/') and path.endswith('/view'):
+        try:
+            rid = path.removeprefix('/api/programs/runs/').removesuffix('/view')
+            return 200, __import__('dungeon_coordinator.cross_run_recall', fromlist=['render_program_run_view']).render_program_run_view(service, rid), 'text/html; charset=utf-8'
+        except (OSError, ValueError, KeyError) as exc:
+            return 404, {'error': str(exc)[:300]}, 'application/json'
     if path.startswith('/api/programs/runs/'):
         try:
             return 200, __import__('dungeon_coordinator.program_runs', fromlist=['start']).get(service, path.removeprefix('/api/programs/runs/')), 'application/json'
@@ -292,7 +298,8 @@ def _build_get_actions(service):
         '/api/room-reports/status': lambda: room_report_status(service),
         '/api/gate-proofs': lambda: __import__(__package__ + '.gate_proof_at', fromlist=['status']).status(service),
         '/api/lock-library': lambda: __import__(__package__ + '.lock_library', fromlist=['versions']).versions(service.root),
-        '/api/dungeon-map/boards': lambda: service.dungeon_map.list_boards(),
+        '/api/dungeon-map/boards': lambda: __import__('dungeon_coordinator.cross_run_recall', fromlist=['filter_ephemeral_boards']).filter_ephemeral_boards(service, service.dungeon_map.list_boards()),
+        '/api/graphrag/status': lambda: __import__('dungeon_coordinator.cross_run_recall', fromlist=['recall_status']).recall_status(service),
         '/api/status': lambda: service.status(),
         '/api/models': lambda: {'models': service.models.available()},
         '/api/model-connections': lambda: model_connections(service.config),
@@ -304,6 +311,7 @@ def _build_get_actions(service):
 
 def _build_post_actions(service):
     return {
+        '/api/graphrag/query': lambda p: __import__('dungeon_coordinator.cross_run_recall', fromlist=['query_recall']).query_recall(service, p),
         '/api/model-connections/preflight': lambda p: local_model_preflight(service.config, p),
         '/api/conversations/start': lambda _p: service.chats.start(),
         '/api/owl-runs': lambda p: service.owl_runners.start(p.get('kind'), p.get('prompt'), conversation_id=p.get('conversation_id'),

@@ -42,7 +42,7 @@ from pathlib import Path
 
 SETTING, REDACT = 'python_programs', 'python_programs_redact'
 OPEN = 'python_programs_open_run'  # true: a program is admitted once and its calls feed ONE open run (open_run.py)
-_OPENED, _NOT_SAVED = {}, ('token', 'lock', 'open_lock')
+_OPENED, _NOT_SAVED = {}, ('token', 'lock', 'open_lock', 'resume_cache')
 _ENDED = ('CLEARED', 'ANDON', 'FAILED')
 _RUN = re.compile(r'prun_[0-9a-f]{12}\Z')
 _PATH = re.compile(r'(in|out)/[A-Za-z0-9_./-]{1,150}\Z')
@@ -123,7 +123,9 @@ def start(service, payload):
               'request': request, 'began': time.time(), 'program_sha256': _sha(text), 'program_bytes': len(text.encode('utf-8')),
               'library_sha256': _sha((folder / 'lib' / 'dungeon.py').read_bytes()),
               'starter_files': {path: _sha(body) for path, body in files.items()}, 'redaction': service.config.get(REDACT) is True,
-              'calls': [], 'token': secrets.token_hex(16), 'lock': threading.Lock(), 'open_lock': threading.Lock()}
+              'calls': [], 'token': secrets.token_hex(16), 'lock': threading.Lock(), 'open_lock': threading.Lock(),
+              'resume_from': str(payload.get('resume_from') or '') if service.config.get('python_programs_resume') is True else '',
+              'resume_cache': (__import__('dungeon_coordinator.cross_run_recall', fromlist=['load_resume_cache']).load_resume_cache(service, payload.get('resume_from')) if service.config.get('python_programs_resume') is True and payload.get('resume_from') else {})}
     with _RUNS_LOCK:
         _RUNS[run_id] = record
     _write(service, record)
@@ -190,6 +192,11 @@ def _drive(service, record):
         record.update(state='HELD', why=f'{type(error).__name__}: {error}'[:500])
         if run is not None and not run.finished.is_set():
             run.close('the program run was held: ' + record['why'][:200])
+    try:
+        if service.config.get('graphrag_recall') is True:
+            record['graphrag'] = __import__('dungeon_coordinator.cross_run_recall', fromlist=['ingest_program_run']).ingest_program_run(service, record)
+    except Exception as _ge:
+        record['graphrag_error'] = str(_ge)[:200]
     record['ended'] = time.time()
     record['seconds'] = round(record['ended'] - record['began'], 1)
     _write(service, record)
@@ -596,6 +603,17 @@ def _call_open(service, record, payload):
         record['calls'].append(row)
     began = time.monotonic()
     answer = {'n': number, 'state': 'HELD', 'files': {}, 'said': ''}
+    _crr = __import__('dungeon_coordinator.cross_run_recall', fromlist=['resume_key', 'save_verified_call'])
+    _rkey = _crr.resume_key(name, members[0]['files']) if (one is not None and wave is None and not grouped) else None
+    if _rkey and _rkey in (record.get('resume_cache') or {}):
+        _hit = record['resume_cache'][_rkey]
+        answer.update(state='CLEARED', files=dict(_hit.get('files') or {}), said='replayed from verified run', replayed=True,
+                      job_id=_hit.get('job_id'), request_id=_hit.get('request_id'), admit_seconds=0.0, run_seconds=0.0, waited_seconds=0.0, tries=[])
+        row.update(state='CLEARED', replayed=True, specs=[one], inputs={p: _sha(b) for p, b in members[0]['files'].items()}, outputs=dict(_hit.get('sha256') or {}), job_id=_hit.get('job_id'), request_id=_hit.get('request_id'),
+                   said='replayed from verified run', admit_seconds=0.0, run_seconds=0.0, waited_seconds=0.0, seconds=0.0)
+        with record['lock']:
+            _write(service, record)
+        return answer
     try:
         run = _opened(service, record)
         receipts = []
@@ -629,6 +647,11 @@ def _call_open(service, record, payload):
         answer.update(state='HELD', said=f'{type(error).__name__}: {error}'[:600])
     if len(answer.get('tries') or []) > 40:
         answer['tries'] = [t for t in answer['tries'] if t.get('cleared') is False][:40]
+    if _rkey and answer.get('state') == 'CLEARED' and answer.get('files'):
+        try:
+            _crr.save_verified_call(service, record['run_id'], _rkey, {'room': name, 'files': answer['files'], 'sha256': row.get('outputs') or {}, 'job_id': answer.get('job_id'), 'request_id': answer.get('request_id')})
+        except Exception:
+            pass
     row.update({key: answer.get(key) for key in ('state', 'job_id', 'request_id', 'said', 'tries', 'admit_seconds', 'run_seconds', 'waited_seconds')})
     row['seconds'] = round(time.monotonic() - began, 2)
     with record['lock']:
