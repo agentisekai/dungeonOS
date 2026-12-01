@@ -266,7 +266,7 @@ class LocalModels:
         if route.get('provider') == 'colibri':
             return self._generate_colibri(alias, role, route, prompt, schema, options, output_paths, output_shapes)
         payload = {'model': route['model'], 'messages': [{'role':'system', 'content':soul(role) + (ARTIFACT_INSTRUCTION if output_paths else '')}, {'role':'user', 'content':prompt}], 'stream': False,
-                   'keep_alive': '5m', 'options': options}
+                   'keep_alive': route.get('keep_alive') or self.config.get('model_keep_alive') or '5m', 'options': options}
         if schema:
             payload['format'] = schema
             # A thinking model otherwise spends the whole response limit on reasoning and returns an

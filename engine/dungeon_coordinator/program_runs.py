@@ -491,6 +491,11 @@ def _save_map(service, record, rooms):
     folder = _folder(service, record['run_id'])
     (folder / 'map.json').write_text(json.dumps(made, indent=1, ensure_ascii=False), encoding='utf-8')
     summary = {'rooms': len(rooms), 'doors': sum(len(room['depends_on']) for room in rooms), 'file': str(folder / 'map.json')}
+    # Owner, 2026-11-30: "runs and modules should be two different things". The map of a run is part of the run's
+    # record (map.json). It is put among the modules only when the setting python_programs_map_as_level is true.
+    if service.config.get('python_programs_map_as_level') is not True:
+        summary['kept_with_the_run'] = True
+        return summary
     try:
         cleared = [room for room in rooms if room['state'] == 'CLEARED']
         if not cleared:
