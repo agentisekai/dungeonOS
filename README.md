@@ -57,7 +57,8 @@ an Apple silicon Mac, with [Ollama](https://ollama.com) and a model (tested with
   cross-run `FTS5` + recursive CTE GraphRAG recall (`graphrag_recall: true`), clean module lists
   (`hide_ephemeral_run_levels: true`), and an HTML run viewer (`GET /api/programs/runs/<run_id>/view`).
 
-Architecture, wire schema, and GraphRAG details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Architecture, wire schema, and GraphRAG details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).  
+Concept paper series, roadmap & next steps: [docs/concept-papers/README.md](docs/concept-papers/README.md).
 Agent skill for writing and running Python levels: [skills/dungeon-programs/SKILL.md](skills/dungeon-programs/SKILL.md).
 Which model answers, which model or agent plans, and whether anything may leave your machine are settings. How to
 install, what setup fetches, the settings, and how to remove it: [docs/INSTALL.md](docs/INSTALL.md).

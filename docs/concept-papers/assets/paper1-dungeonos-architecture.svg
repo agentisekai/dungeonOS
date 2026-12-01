@@ -1,0 +1,132 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900" font-family="Segoe UI, Inter, Arial, sans-serif">
+  <defs>
+    <marker id="arr-blue" markerWidth="10" markerHeight="8" refX="8" refY="4" orient="auto"><polygon points="0 0, 10 4, 0 8" fill="#60A5FA"/></marker>
+    <marker id="arr-teal" markerWidth="10" markerHeight="8" refX="8" refY="4" orient="auto"><polygon points="0 0, 10 4, 0 8" fill="#2DD4BF"/></marker>
+    <marker id="arr-violet" markerWidth="10" markerHeight="8" refX="8" refY="4" orient="auto"><polygon points="0 0, 10 4, 0 8" fill="#A78BFA"/></marker>
+    <marker id="arr-amber" markerWidth="10" markerHeight="8" refX="8" refY="4" orient="auto"><polygon points="0 0, 10 4, 0 8" fill="#FBBF24"/></marker>
+    <marker id="arr-pink" markerWidth="10" markerHeight="8" refX="8" refY="4" orient="auto"><polygon points="0 0, 10 4, 0 8" fill="#F472B6"/></marker>
+    <marker id="arr-green" markerWidth="10" markerHeight="8" refX="8" refY="4" orient="auto"><polygon points="0 0, 10 4, 0 8" fill="#34D399"/></marker>
+    <marker id="arr-sky" markerWidth="10" markerHeight="8" refX="8" refY="4" orient="auto"><polygon points="0 0, 10 4, 0 8" fill="#38BDF8"/></marker>
+    <marker id="arr-red" markerWidth="10" markerHeight="8" refX="8" refY="4" orient="auto"><polygon points="0 0, 10 4, 0 8" fill="#FB7185"/></marker>
+    <marker id="arr-orange" markerWidth="10" markerHeight="8" refX="8" refY="4" orient="auto"><polygon points="0 0, 10 4, 0 8" fill="#FB923C"/></marker>
+    <marker id="arr-cyan" markerWidth="10" markerHeight="8" refX="8" refY="4" orient="auto"><polygon points="0 0, 10 4, 0 8" fill="#22D3EE"/></marker>
+  </defs>
+
+  <!-- Header Banner -->
+  <rect x="180" y="24" width="1240" height="90" rx="20" fill="#0F172A" stroke="#22D3EE" stroke-width="3.5"/>
+  <text x="800" y="62" text-anchor="middle" fill="#FFFFFF" font-size="28" font-weight="700">DUNGEONOS CONTAINMENT KERNEL</text>
+  <text x="800" y="94" text-anchor="middle" fill="#67E8F9" font-size="16">Execution Fog of War  •  Bounded Model Functions  •  Deterministic Locks  •  SMED Player Two</text>
+
+  <!-- Fog of War Container -->
+  <rect x="615" y="175" width="600" height="280" rx="20" fill="rgba(109,40,217,0.18)" stroke="#A855F7" stroke-width="3.5" stroke-dasharray="14 10"/>
+  <rect x="675" y="157" width="480" height="36" rx="16" fill="#4C1D95" stroke="#C084FC" stroke-width="2.5"/>
+  <text x="915" y="180" text-anchor="middle" fill="#FFFFFF" font-size="13" font-weight="700">EXECUTION FOG OF WAR — SINGLE ROOM (chmod 444 + sandbox-exec)</text>
+
+  <!-- Step 1: Raw Input -->
+  <rect x="35" y="225" width="240" height="190" rx="16" fill="#1E3A8A" stroke="#60A5FA" stroke-width="3.5"/>
+  <rect x="85" y="212" width="140" height="26" rx="12" fill="#0F172A" stroke="#60A5FA" stroke-width="2"/>
+  <text x="155" y="229" text-anchor="middle" fill="#FFFFFF" font-size="12" font-weight="700">STEP 1 • INPUT</text>
+  <text x="155" y="268" text-anchor="middle" fill="#FFFFFF" font-size="20" font-weight="700">Raw Input</text>
+  <text x="155" y="302" text-anchor="middle" fill="#E2E8F0" font-size="15">Files, Specs &amp; Baselines</text>
+  <text x="155" y="328" text-anchor="middle" fill="#E2E8F0" font-size="15">Immutable Ground Truth</text>
+  <text x="155" y="354" text-anchor="middle" fill="#E2E8F0" font-size="15">SHA-256 Fingerprinted</text>
+
+  <!-- Step 2: Presidio -->
+  <rect x="325" y="225" width="240" height="190" rx="16" fill="#115E59" stroke="#2DD4BF" stroke-width="3.5"/>
+  <rect x="365" y="212" width="160" height="26" rx="12" fill="#0F172A" stroke="#2DD4BF" stroke-width="2"/>
+  <text x="445" y="229" text-anchor="middle" fill="#FFFFFF" font-size="12" font-weight="700">STEP 2 • PRIVACY</text>
+  <text x="445" y="268" text-anchor="middle" fill="#FFFFFF" font-size="20" font-weight="700">Presidio PII Gate</text>
+  <text x="445" y="302" text-anchor="middle" fill="#E2E8F0" font-size="15">Engine-Level Redaction</text>
+  <text x="445" y="328" text-anchor="middle" fill="#E2E8F0" font-size="15">Scrubs PII on Import</text>
+  <text x="445" y="354" text-anchor="middle" fill="#E2E8F0" font-size="15">Verifies Egress Boundary</text>
+
+  <!-- Step 3A: Isolated Room -->
+  <rect x="640" y="230" width="240" height="185" rx="16" fill="#312E81" stroke="#818CF8" stroke-width="3.5"/>
+  <rect x="690" y="217" width="140" height="26" rx="12" fill="#0F172A" stroke="#818CF8" stroke-width="2"/>
+  <text x="760" y="234" text-anchor="middle" fill="#FFFFFF" font-size="12" font-weight="700">STEP 3A • SLICE</text>
+  <text x="760" y="272" text-anchor="middle" fill="#FFFFFF" font-size="20" font-weight="700">Isolated Room</text>
+  <text x="760" y="306" text-anchor="middle" fill="#E2E8F0" font-size="15">Read-Only Slice (&lt;= 4 KB)</text>
+  <text x="760" y="332" text-anchor="middle" fill="#E2E8F0" font-size="15">Zero Default Network</text>
+  <text x="760" y="358" text-anchor="middle" fill="#E2E8F0" font-size="15">Manifest + Hard Budget</text>
+
+  <!-- Step 3B: BMF -->
+  <rect x="935" y="230" width="255" height="185" rx="16" fill="#581C87" stroke="#C084FC" stroke-width="3.5"/>
+  <rect x="995" y="217" width="135" height="26" rx="12" fill="#0F172A" stroke="#C084FC" stroke-width="2"/>
+  <text x="1062" y="234" text-anchor="middle" fill="#FFFFFF" font-size="12" font-weight="700">STEP 3B • BMF</text>
+  <text x="1062" y="272" text-anchor="middle" fill="#FFFFFF" font-size="20" font-weight="700">Bounded Model Fn</text>
+  <text x="1062" y="306" text-anchor="middle" fill="#E2E8F0" font-size="15">Stateless Typed Call</text>
+  <text x="1062" y="332" text-anchor="middle" fill="#E2E8F0" font-size="15">(Slice, Contract, Budget)</text>
+  <text x="1062" y="358" text-anchor="middle" fill="#E2E8F0" font-size="15">-&gt; Delta | MISS | ANDON</text>
+
+  <!-- Step 4: Deterministic Gates -->
+  <rect x="1275" y="220" width="290" height="205" rx="16" fill="#78350F" stroke="#FBBF24" stroke-width="3.5"/>
+  <rect x="1345" y="207" width="150" height="26" rx="12" fill="#0F172A" stroke="#FBBF24" stroke-width="2"/>
+  <text x="1420" y="224" text-anchor="middle" fill="#FFFFFF" font-size="12" font-weight="700">STEP 4 • VERIFY</text>
+  <text x="1420" y="262" text-anchor="middle" fill="#FFFFFF" font-size="20" font-weight="700">Deterministic Gates</text>
+  <text x="1420" y="296" text-anchor="middle" fill="#E2E8F0" font-size="15">Source / SHA  •  Math / Schema</text>
+  <text x="1420" y="322" text-anchor="middle" fill="#E2E8F0" font-size="15">Logic / Invariant Locks</text>
+  <text x="1420" y="348" text-anchor="middle" fill="#E2E8F0" font-size="15">sealed_eval/ Blind Feedback</text>
+
+  <!-- SQLite Commit -->
+  <rect x="1275" y="535" width="290" height="185" rx="16" fill="#064E3B" stroke="#34D399" stroke-width="3.5"/>
+  <rect x="1355" y="522" width="130" height="26" rx="12" fill="#0F172A" stroke="#34D399" stroke-width="2"/>
+  <text x="1420" y="539" text-anchor="middle" fill="#FFFFFF" font-size="12" font-weight="700">COMMITTED</text>
+  <text x="1420" y="578" text-anchor="middle" fill="#FFFFFF" font-size="20" font-weight="700">SQLite State</text>
+  <text x="1420" y="612" text-anchor="middle" fill="#E2E8F0" font-size="15">PASS (exit 0) -&gt; Commit</text>
+  <text x="1420" y="638" text-anchor="middle" fill="#E2E8F0" font-size="15">Lifts Fog for Next Room</text>
+  <text x="1420" y="664" text-anchor="middle" fill="#E2E8F0" font-size="15">0.0s Verified Cache Resume</text>
+
+  <!-- Read-Only Projection -->
+  <rect x="1275" y="760" width="290" height="95" rx="14" fill="#1E293B" stroke="#38BDF8" stroke-width="3"/>
+  <text x="1420" y="796" text-anchor="middle" fill="#FFFFFF" font-size="17" font-weight="700">Read-Only Projection</text>
+  <text x="1420" y="825" text-anchor="middle" fill="#BAE6FD" font-size="13.5">Kanban / Run Viewer (Never Control Plane)</text>
+
+  <!-- ANDON Halt -->
+  <rect x="910" y="565" width="280" height="185" rx="16" fill="#881337" stroke="#FB7185" stroke-width="3.5"/>
+  <rect x="990" y="552" width="120" height="26" rx="12" fill="#0F172A" stroke="#FB7185" stroke-width="2"/>
+  <text x="1050" y="569" text-anchor="middle" fill="#FFFFFF" font-size="12" font-weight="700">LINE-STOP</text>
+  <text x="1050" y="608" text-anchor="middle" fill="#FFFFFF" font-size="20" font-weight="700">ANDON Halt</text>
+  <text x="1050" y="642" text-anchor="middle" fill="#E2E8F0" font-size="15">Hard Kernel Circuit Breaker</text>
+  <text x="1050" y="668" text-anchor="middle" fill="#E2E8F0" font-size="15">Freezes Exact Room State</text>
+  <text x="1050" y="694" text-anchor="middle" fill="#E2E8F0" font-size="15">Zero Defect Propagation</text>
+
+  <!-- Player Two -->
+  <rect x="480" y="565" width="320" height="185" rx="16" fill="#7C2D12" stroke="#FB923C" stroke-width="3.5"/>
+  <rect x="555" y="552" width="170" height="26" rx="12" fill="#0F172A" stroke="#FB923C" stroke-width="2"/>
+  <text x="640" y="569" text-anchor="middle" fill="#FFFFFF" font-size="12" font-weight="700">SMED BREAK-GLASS</text>
+  <text x="640" y="608" text-anchor="middle" fill="#FFFFFF" font-size="20" font-weight="700">Player Two Tag-In</text>
+  <text x="640" y="642" text-anchor="middle" fill="#E2E8F0" font-size="15">Human or Larger Specialist</text>
+  <text x="640" y="668" text-anchor="middle" fill="#E2E8F0" font-size="15">1 Model Swap Per Level</text>
+  <text x="640" y="694" text-anchor="middle" fill="#E2E8F0" font-size="15">Supplies Corrective Delta</text>
+
+  <!-- Arrows -->
+  <line x1="275" y1="320" x2="320" y2="320" stroke="#60A5FA" stroke-width="4" marker-end="url(#arr-blue)"/>
+  <line x1="565" y1="320" x2="635" y2="320" stroke="#2DD4BF" stroke-width="4" marker-end="url(#arr-teal)"/>
+  <line x1="880" y1="322" x2="930" y2="322" stroke="#A78BFA" stroke-width="4" marker-end="url(#arr-violet)"/>
+  <line x1="1190" y1="355" x2="1270" y2="355" stroke="#FBBF24" stroke-width="4" marker-end="url(#arr-amber)"/>
+  <line x1="1275" y1="275" x2="1195" y2="275" stroke="#F472B6" stroke-width="4" marker-end="url(#arr-pink)"/>
+  <line x1="1520" y1="425" x2="1520" y2="530" stroke="#34D399" stroke-width="4" marker-end="url(#arr-green)"/>
+  <line x1="1420" y1="720" x2="1420" y2="755" stroke="#38BDF8" stroke-width="4" marker-end="url(#arr-sky)"/>
+  <polyline points="1370,425 1370,495 1150,495 1150,560" fill="none" stroke="#FB7185" stroke-width="4" marker-end="url(#arr-red)"/>
+  <line x1="910" y1="657" x2="805" y2="657" stroke="#FB923C" stroke-width="4" marker-end="url(#arr-orange)"/>
+  <polyline points="525,565 525,518 1315,518 1315,430" fill="none" stroke="#22D3EE" stroke-width="4" marker-end="url(#arr-cyan)"/>
+
+  <!-- Edge Pills -->
+  <rect x="1194" y="375" width="76" height="26" rx="13" fill="#0F172A" stroke="#FBBF24" stroke-width="2"/>
+  <text x="1232" y="393" text-anchor="middle" fill="#FDE68A" font-size="13" font-weight="700">Delta</text>
+
+  <rect x="1182" y="227" width="100" height="26" rx="13" fill="#0F172A" stroke="#F472B6" stroke-width="2"/>
+  <text x="1232" y="245" text-anchor="middle" fill="#FBCFE8" font-size="13" font-weight="700">Blind Retry</text>
+
+  <rect x="1475" y="467" width="90" height="26" rx="13" fill="#0F172A" stroke="#34D399" stroke-width="2"/>
+  <text x="1520" y="485" text-anchor="middle" fill="#A7F3D0" font-size="13" font-weight="700">PASS (0)</text>
+
+  <rect x="1155" y="482" width="160" height="26" rx="13" fill="#0F172A" stroke="#FB7185" stroke-width="2"/>
+  <text x="1235" y="500" text-anchor="middle" fill="#FECDD3" font-size="13" font-weight="700">REFUSED / 2x Fail</text>
+
+  <rect x="819" y="644" width="72" height="26" rx="13" fill="#0F172A" stroke="#FB923C" stroke-width="2"/>
+  <text x="855" y="662" text-anchor="middle" fill="#FED7AA" font-size="13" font-weight="700">Queue</text>
+
+  <rect x="710" y="505" width="150" height="26" rx="13" fill="#0F172A" stroke="#22D3EE" stroke-width="2"/>
+  <text x="785" y="523" text-anchor="middle" fill="#A5F3FC" font-size="13" font-weight="700">Corrective Delta</text>
+</svg>
