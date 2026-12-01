@@ -55,6 +55,7 @@ _STATIC_ASSETS = {
     '/pull_ui.css': ('pull_ui.css', 'text/css; charset=utf-8'),
     '/pull_ui.js': ('pull_ui.js', 'text/javascript; charset=utf-8'),
     '/app.js': ('app.js', 'text/javascript'),
+    '/python_viewer.js': ('python_viewer.js', 'text/javascript'),
     '/chat_ui.js': ('chat_ui.js', 'text/javascript'),
     '/chat_ui.css': ('chat_ui.css', 'text/css'),
     '/designer.js': ('designer.js', 'text/javascript'),
