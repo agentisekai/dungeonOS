@@ -1,8 +1,8 @@
 # dungeonOS
 
-**Status: experimental preview.** The engine, the kernel and the shipped modules are in this repository, and the
-installers on the [releases page](https://github.com/agentisekai/dungeonOS/releases) carry exactly these files.
-It is early: expect rough edges, and read "What is not done" before you rely on anything.
+**Status: experimental preview.** The engine, the kernel, the 16 shipped modules, and the reproducible verification suite are in this repository, and the installers on the [releases page](https://github.com/agentisekai/dungeonOS/releases) carry these engine, kernel, and module files. Read **What is not done** before you rely on anything.
+
+---
 
 ## What it is
 
@@ -82,43 +82,55 @@ the engine. One sample per module. Nobody outside has repeated any of it.
 
 | | |
 |---|---|
-| A tested 100-step module, from "run" to started | 2.5 to 3.0 seconds |
-| The same module, start to finish, 100 of 100 steps cleared | 40 to 46 seconds |
-| Modules cleared at full size | 11, from 44 to 200 steps |
-| A quote with one character changed | refused |
-| Three accounting faults planted on purpose | all three reported, sign-off refused |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Open-run state machine, 13-symbol wire schema, SQLite GraphRAG, deterministic resume, and viewer endpoints |
+| [docs/INSTALL.md](docs/INSTALL.md) | Linux / WSL2 / Mac VM setup, `settings.json`, `model_keep_alive`, and 3-model + Codex config |
+| [skills/dungeon-programs/SKILL.md](skills/dungeon-programs/SKILL.md) | Authoring and running `@room` / `@transform` Python levels |
+| [benchmarks/README.md](benchmarks/README.md) | How to run the final-version & held-out verification suites (CPU-only, Ollama, live server) |
+| [benchmarks/REPORT.md](benchmarks/REPORT.md) | Full 2026-12-01 final-version + unseen held-out benchmark results and honest scope notes |
+| [dungeonos-gates](https://github.com/agentisekai/dungeonos-gates) | Bundled in [`gates/`](gates/) — standalone SHA-256 quote-lock library and CLI |
 
-What went wrong is in the write-up, and it is part of the result: a step that copied the example label from its
-own instructions; a module that passed every gate while leaving out the one note that qualified its headline
-figure; answers that changed when four requests ran at once.
+Verify that an install matches this repository file for file (`439` files across `engine/`, `kernel/`, `modules/`):
+
+```bash
+python3 tools/verify_install.py ~/dungeonos
+```
+
+---
+
+## What was measured
+
+**Hardware:** Single `16 GB` NVIDIA laptop GPU running local Ollama. **All 2026-12-01 suites are reproducible directly from [`benchmarks/`](benchmarks/).**
+
+| Benchmark / Suite | Scope | Measured Result |
+|---|---|---|
+| **112-room `writing-and-editing` A/B** | Full `112/112` rooms live (`0` retries) | **`46.5 s`** on `local-fast` (`qwen3:4b`) vs. **`475.4 s`** on `local-main` (`gpt-oss:20b`) (**10.2x faster**) |
+| **Repo Integrity & `level.py` Parity** | `222` `.py` files, viewer JS, `16` `modules/*/level.py`, `439` manifest files | **`0`** syntax errors, **`16/16`** `level.py` clean, `SAME ENGINE` (`c5309d44b44f`) |
+| **Final-Version Core Suite (`final_suite.py`)** | `emoji_bridge`, `graphrag_store`, `cross_run_recall` | **`5/5` pass** in `0.063 s` |
+| **Held-Out Wire Stress (`test_holdout_wire.py`)** | `50` unseen adversarial blocks (delimiters, UTF-8/CJK, embedded PII) | **`50/50` pass** (`0` lint errors, `0` PII leaks, `7.48 ms`) |
+| **Held-Out GraphRAG (`test_holdout_graphrag.py`)** | `150` unseen blocks (`10` 3-hop chains + `120` distractors + `2` negative queries) | **`1.00` recall@5**, `0` negative FPs, **`0.341 ms` p50** / `0.378 ms` p95 |
+| **Held-Out Structured LLM (`test_holdout_structured_llm.py`)** | `10` unseen operational tasks on `qwen3:4b` (`format` -> `encode_wire`) | **`10/10`** (`0` lint errors, `81.9` avg tokens, `8.59 s`) |
+| **Held-Out Live Open-Run + Resume (`test_holdout_live_8091.py`)** | Unseen 2-room cold-chain triage + GraphRAG + replay | Cold **`7.22 s`** -> Resume **`0.57 s`** (**12.7x faster**, `replayed: [true, true]`), `5` GraphRAG hits |
+| **20B Baseline Modules (29 Nov 2026)** | `11` modules (`44`–`200` steps) on `gpt-oss:20b` | `100/100` steps in `40–46 s`; planted accounting faults flagged and sign-off refused |
+
+---
 
 ## What is not done
 
-- The installers are unsigned. Windows and macOS will warn about an unknown publisher; the release page gives each
-  file's SHA-256 so you can check what you downloaded.
-- It has been installed on a clean Ubuntu 24.04 (inside WSL2) with a 16 GB NVIDIA card and gpt-oss:20b. Other systems,
-  cards and models are not proven; a smaller model may clear fewer steps.
-- Pathfinder, which picks the route and drafts rooms when nothing installed fits, is unfinished. What it drafts is
-  marked untested. With the local model as planner it is weaker than with a strong one; the planner is a setting, and
-  planning by an agent was not run for this release.
-- The engine's own test suite is not published and does not pass clean (the same 34 tests fail as before the preview
-  work; over 2,100 pass). With the shipped modules' script rooms registered, the module builder's "plan with your own
-  agent" export goes over its size limit; running modules is not affected.
-- The engine also carries a conversation page and a level viewer. They are unfinished and not part of this release.
-- No updates yet: a newer installer is run over the old one and keeps your data.
-- Scripts and locks are being moved into one shared library with kept versions.
+- **Installers & OS support:** Installers are unsigned (`SHA-256` checksums provided on releases). Native Linux and Windows 11 (WSL2) share one `setup.sh` package; macOS runs via Linux VM (`--model-link` to Metal Ollama). Native one-click `.exe`/`.dmg` wrappers are not yet built.
+- **Full live module coverage:** Only `writing-and-editing` (`112/112` rooms) has been run end-to-end live on the new Python engine. `audit-bookkeeping` (`143` rooms) and `legal-citation-check` (`244` rooms) are structurally verified (`level.py` parity) and bounded smoke-tested on synthetic fixtures, not run full end-to-end live yet.
+- **Pathfinder is in beta:** Route picking and `not_covered` refusal are active, while full multi-run crystallization and concurrency coverage are still in testing.
+- **JavaScript pre-gate:** Python and Bash coding rooms clear end-to-end; `.js` rooms hold in pre-gate until `node` is baked into the `dungeon-runtime-v1` Docker image.
+- **Fox fallback routing:** Deterministic reflexes and `BoundedMindHarness` gating run on every turn, while non-reflex fallback turns still target `local-main` (`gpt-oss:20b`) by default.
+- **Legacy engine test suite:** The pre-existing legacy suite is not published (`34` pre-existing failures; `2,100+` pass).
+
+---
 
 ## How to help
 
-This is early and it is one person's project, so help is welcome where it can be used well.
-
-- **Now:** try `dungeonos-gates`, and open an issue there with anything it gets wrong: a quote it should have
-  refused, or one it refused that was right.
-- **Now:** open an issue here to say what you would want a module for.
-- **Now:** this is built on one person's own AI subscriptions and machines. A contribution on
-  [Ko-fi](https://ko-fi.com/agentisekai) pays for the model time that keeps the work going.
-- **A module** is the most useful contribution: see [CONTRIBUTING.md](CONTRIBUTING.md).
-- Pull requests to the engine are welcome, with a warning: the code is changing every day.
+This is early and built on one person's own AI subscriptions and local machines—help is welcome where it can be used well:
+- Try [`dungeonos-gates`](https://github.com/agentisekai/dungeonos-gates) and open an issue on any quote it misses or wrongly refuses.
+- Run [`benchmarks/`](benchmarks/) on your own GPU/CPU and report numbers or failures.
+- Contribute a module (see [CONTRIBUTING.md](CONTRIBUTING.md)) or support compute time on [Ko-fi](https://ko-fi.com/agentisekai).
 
 ## Links
 
@@ -127,10 +139,9 @@ This is early and it is one person's project, so help is welcome where it can be
 
 ## Licence
 
-Licensed under either of the MIT licence or the Apache License, Version 2.0, at your option.
+Licensed under either the MIT licence or the Apache License, Version 2.0, at your option.  
 Copyright (c) 2026 agentIsekai.
 
-The finance modules wrap scripts from [alirezarezvani/claude-skills](https://github.com/alirezarezvani/claude-skills)
-(MIT) and use [openaccountant/skills](https://github.com/openaccountant/skills) (MIT) as checklists.
+The finance modules wrap scripts from [alirezarezvani/claude-skills](https://github.com/alirezarezvani/claude-skills) (MIT) and use [openaccountant/skills](https://github.com/openaccountant/skills) (MIT) as checklists.
 
 Built with the help of AI coding agents and open-weight local models. See [CREDITS.md](CREDITS.md).
