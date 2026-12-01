@@ -1,6 +1,6 @@
 # dungeonOS preview: install and use
 
-dungeonOS runs a job as many small gated steps ("rooms"): a local model tries each room first, and a gate checks every
+dungeonOS runs a level as many small gated steps ("rooms"): a local model tries each room first, and a gate checks every
 room before its result may be used. Pathfinder picks the route through the installed modules for each request.
 
 You use it from **Claude Code or Codex, through the plugin**, or from **the command line**. The plugin makes the agent
@@ -90,20 +90,29 @@ lists every setting with its default.
 | `web_lookup_domains` | none | Domains Pathfinder's researcher may read. Empty: it stays off the web |
 | `machines` | none | More than one machine (below) |
 | `port` | 8090 | The engine listens on this machine only |
-| `cleanup` | scratch 1 day | Old proof scratch folders are removed daily. Job records are kept unless `finished_job_days` is set |
+| `cleanup` | scratch 1 day | Old proof scratch folders are removed daily. Run records are kept unless `finished_job_days` is set |
+| `python_programs` | `false` | `true` enables Python level execution (`POST /api/programs/run`) |
+| `python_programs_open_run` | `false` | `true` admits a Python level once and feeds all rooms into one open run |
+| `python_programs_resume` | `false` | `true` enables deterministic replay via `resume_from: "prun_..."` |
+| `graphrag_recall` | `false` | `true` auto-ingests cleared calls into SQLite `FTS5` + CTE GraphRAG and enables `/api/graphrag/*` |
+| `hide_ephemeral_run_levels` | `false` | `true` keeps `prun_*` and `path_*` ephemeral levels out of `/api/dungeon-map/boards` |
+| `model_keep_alive` | `"5m"` | Default Ollama `keep_alive` duration (e.g. `"30m"` to keep resident models warm) |
 
 ### Another model or an agent
 
-`extra_models` takes routes in the engine's own form; `pathfinder_planners` names who may plan. An example:
+`extra_models` (or `models`) takes routes in the engine's own form; `pathfinder_planners` names who may plan. A 3-model always-resident local stack (~8.9 GB VRAM total) plus Codex CLI planner:
 
 ```json
-"extra_models": {
-  "small-local": {"provider": "ollama", "model": "qwen3:4b", "endpoint": "http://127.0.0.1:11434", "inference_enabled": true}
+"model_keep_alive": "30m",
+"models": {
+  "local-fast": {"provider": "ollama", "model": "qwen3:4b", "endpoint": "http://127.0.0.1:11434", "inference_enabled": true, "think": false, "options": {"num_ctx": 4096, "num_predict": 256}},
+  "local-code": {"provider": "ollama", "model": "qwen2.5-coder:3b", "endpoint": "http://127.0.0.1:11434", "inference_enabled": true, "think": false, "options": {"num_ctx": 4096, "num_predict": 512}},
+  "local-vision": {"provider": "ollama", "model": "gemma3:4b", "endpoint": "http://127.0.0.1:11434", "inference_enabled": true, "think": false, "options": {"num_ctx": 4096, "num_predict": 512}}
 },
 "pathfinder_planners": {
-  "my-agent": {"kind": "command", "argv": ["claude", "-p"], "prompt": "stdin", "answer": "stdout", "timeout_seconds": 120}
+  "codex": {"kind": "command", "argv": ["codex", "exec", "--skip-git-repo-check", "--sandbox", "read-only", "--ephemeral", "-"], "prompt": "stdin", "answer": "stdout", "timeout_seconds": 180}
 },
-"pathfinder_planner": "my-agent"
+"pathfinder_planner": "codex"
 ```
 
 Not finished: only the local Ollama route and the local planner are proven in this preview. Planning by an agent's

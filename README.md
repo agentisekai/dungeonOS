@@ -1,14 +1,12 @@
 # dungeonOS
 
-<!-- DRAFT: every line below is a draft for the owner to change before publishing. -->
-
 **Status: experimental preview.** The engine, the kernel and the shipped modules are in this repository, and the
 installers on the [releases page](https://github.com/agentisekai/dungeonOS/releases) carry exactly these files.
 It is early: expect rough edges, and read "What is not done" before you rely on anything.
 
 ## What it is
 
-dungeonOS runs a job as many small steps and checks every step before its result may be used.
+dungeonOS runs a level as many small steps and checks every step before its result may be used.
 
 - A **room** is where a small local model answers one small question: a label from a short list, or the ids of
   pieces of a source. It never retypes text.
@@ -52,9 +50,15 @@ an Apple silicon Mac, with [Ollama](https://ollama.com) and a model (tested with
   answers = number_or_not.map([OneLine(text) for text in lines])     # a wave: independent rooms, side by side
   ```
 
-  Measured on one machine with one small model (30 November 2026): a 112-room module run from a program cleared all
-  112 rooms in 77 to 87 s, as one engine run. This is a test run, not yet normal use.
+  Measured on one machine (16 GB NVIDIA GPU, 30 November – 1 December 2026): a 112-room Python level cleared all 112
+  rooms with zero retries in **46.5 s** on `qwen3:4b` (`3.60 GB` VRAM) vs. **475.4 s** on `gpt-oss:20b` (`12.76 GB`
+  VRAM). Three small models (`qwen3:4b`, `qwen2.5-coder:3b`, `gemma3:4b`) stay resident together in `8.89 GB` VRAM
+  using `model_keep_alive: "30m"`. Optional opt-in settings add deterministic resume (`python_programs_resume: true`),
+  cross-run `FTS5` + recursive CTE GraphRAG recall (`graphrag_recall: true`), clean module lists
+  (`hide_ephemeral_run_levels: true`), and an HTML run viewer (`GET /api/programs/runs/<run_id>/view`).
 
+Architecture, wire schema, and GraphRAG details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Agent skill for writing and running Python levels: [skills/dungeon-programs/SKILL.md](skills/dungeon-programs/SKILL.md).
 Which model answers, which model or agent plans, and whether anything may leave your machine are settings. How to
 install, what setup fetches, the settings, and how to remove it: [docs/INSTALL.md](docs/INSTALL.md).
 

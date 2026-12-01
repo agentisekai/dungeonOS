@@ -549,7 +549,7 @@ def local_route(route: dict[str, Any] | None) -> bool:
 class OwlMind:
     def __init__(self, root: Path | str, *, model, describe, chronicle_search=None, library_lookup=None, archive=None,
                  find_dungeons=None, catalog=None, memory=None, memory_writable: bool = False,
-                 project_scope: str = 'owl', owner_scope: str = 'lex'):
+                 project_scope: str = 'owl', owner_scope: str = 'owner'):
         self.root = Path(root)
         self.model = ReflexFirstModel(model)
         self.memory = memory  # the owner's System 1 database (dungeon_os); None = files under owl-mind/

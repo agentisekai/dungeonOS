@@ -516,7 +516,7 @@ def _make_handler_class(
                         res = vault.publish_community_pack(
                             tier=str(body.get("tier") or "room"),
                             title=str(body.get("title") or "Community Pack"),
-                            author=str(body.get("author") or "@lex-fox"),
+                            author=str(body.get("author") or "@owner"),
                             domain=str(body.get("domain") or "general"),
                             summary=str(body.get("summary") or ""),
                             boss_gate_label=str(body.get("boss_gate_label") or "Exit-0 Gate"),

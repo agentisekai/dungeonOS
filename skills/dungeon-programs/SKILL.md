@@ -1,9 +1,9 @@
 ---
 name: dungeon-programs
-description: Write a DungeonOS job as a Python program and run it through the dungeon-os MCP - typed rooms and transforms, waves, quests and modules called from plain Python, one open run per program, reading the run's records. Use when asked to write, run or check a Python program for DungeonOS, to call rooms from code, or to turn a module into a program.
+description: Write a DungeonOS level as a Python program and run it through the dungeon-os MCP - typed rooms and transforms, waves, quests and modules called from plain Python, one open run per program, deterministic resume, GraphRAG recall, and reading the run's records. Use when asked to write, run or check a Python program for DungeonOS, to call rooms from code, or to turn a module into a program.
 ---
 
-# A job as a Python program
+# A level as a Python program
 
 The engine runs Python programs when its setting `python_programs` is true. With `python_programs_open_run` true as
 well, a program is admitted once and every call feeds its rooms into ONE run (one job, one level store, one ledger).
@@ -71,7 +71,10 @@ Rules that hold a program together:
    it said), `open_run` (rooms, cleared, refused, the one `job_id`), `map`, and `records` (sandboxed attempts, gates
    run, level store rows, ledger rows).
 3. `program_runs` lists the runs the engine holds.
-4. A refusal: read `.said` and the tries. Fix the room's page or its lock before blaming the model; check that the
+4. `GET /api/programs/runs/<run_id>/view` renders the run's `program.py`, `map.json`, and calls in HTML.
+5. With `python_programs_resume: true`, pass `resume_from: "<run_id>"` to `POST /api/programs/run` to replay cleared rooms by `(room_name, input_hashes)`.
+6. With `graphrag_recall: true`, cleared calls auto-ingest into `cross_run.sqlite` and can be queried via `POST /api/graphrag/query`.
+7. A refusal: read `.said` and the tries. Fix the room's page or its lock before blaming the model; check that the
    page and the check ask for the same thing.
 
 ## Report plainly
