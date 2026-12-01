@@ -1,0 +1,32 @@
+{
+  "bank_statement.json": {
+    "entity": "Northstar Hardware LLC (Synthetic Fixture)",
+    "opening_balance": "12400.00",
+    "lines": [
+      {"line": "L01", "posted": "2026-10-03", "desc": "ACH DEP ALDER CREEK SUPPLY", "direction": "credit", "shown_amount": "3200.00", "balance_after": "15600.00"},
+      {"line": "L02", "posted": "2026-10-07", "desc": "CARD TIMBERLINE FASTENERS", "direction": "debit", "shown_amount": "412.50", "balance_after": "15187.50"},
+      {"line": "L03", "posted": "2026-10-12", "desc": "CHK 4410 CASCADE FREIGHT", "direction": "debit", "shown_amount": "890.00", "balance_after": "14297.50"},
+      {"line": "L04", "posted": "2026-10-19", "desc": "POS SUMMIT PACKAGING CO", "direction": "debit", "shown_amount": "165.00", "balance_after": "14132.50"}
+    ]
+  },
+  "books_and_docs.json": {
+    "journal": [
+      {"id": "J01", "date": "2026-10-03", "vendor": "Alder Creek Supply", "account": "4000 Revenue", "side": "C", "amount": "3200.00"},
+      {"id": "J02", "date": "2026-10-07", "vendor": "Timberline Fasteners", "account": "5100 Inventory", "side": "D", "amount": "421.50"},
+      {"id": "J03", "date": "2026-10-12", "vendor": "Cascade Freight", "account": "6200 Shipping", "side": "D", "amount": "890.00"},
+      {"id": "J04", "date": "2026-10-19", "vendor": "Summit Packaging Co", "account": "6300 Supplies", "side": "D", "amount": "165.00"}
+    ],
+    "source_documents": [
+      {"doc": "R01", "entry": "J01", "vendor": "Alder Creek Supply", "direction": "credit", "amount": "3200.00", "note": "Synthetic customer remittance slip #901"},
+      {"doc": "R02", "entry": "J02", "vendor": "Timberline Fasteners", "direction": "debit", "amount": "412.50", "note": "Synthetic invoice #TF-204 bolts and washers"},
+      {"doc": "R03", "entry": "J03", "vendor": "Cascade Freight", "direction": "debit", "amount": "890.00", "note": "Synthetic bill of lading #CF-881"},
+      {"doc": "R04", "entry": "J04", "vendor": "Summit Packaging Co", "direction": "debit", "amount": "165.00", "note": "Synthetic receipt #SP-112 shipping cartons"}
+    ]
+  },
+  "sealed_key": {
+    "seed": "synthetic-northstar-20261201",
+    "flagged": ["J02|amount_typo"],
+    "corrections": ["J02|set_amount|412.50"],
+    "closing_bank": "14132.50"
+  }
+}

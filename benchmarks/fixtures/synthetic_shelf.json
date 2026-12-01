@@ -1,0 +1,48 @@
+{
+  "in/questions.json": [
+    {
+      "qid": "Q01",
+      "question": "What is the current daily permit fee for a commercial food cart in Cedar Ridge Park, and how long may it remain parked?"
+    },
+    {
+      "qid": "Q02",
+      "question": "What is the overnight camping fee for tents in Cedar Ridge Park?"
+    }
+  ],
+  "in/corpus_indexed.json": {
+    "PARK-ORD-4": {
+      "doc_title": "Cedar Ridge Municipal Park Ordinance 4: Mobile Vendors (Synthetic)",
+      "date": "2024-04-01",
+      "status": "GOOD_LAW",
+      "sentences": [
+        "A permitted commercial food cart may remain parked in the designated plaza for up to 6 hours per day.",
+        "The daily permit fee for a commercial food cart is $35."
+      ]
+    },
+    "PARK-AMEND-26-02": {
+      "doc_title": "Cedar Ridge Park Amendment 26-02: Vendor Fee Revision (Synthetic)",
+      "date": "2026-02-10",
+      "status": "GOOD_LAW",
+      "sentences": [
+        "The daily permit fee set in Ordinance 4 is replaced.",
+        "From 1 March 2026, the daily permit fee for a commercial food cart is $50.",
+        "The 6-hour daily parking limit in Ordinance 4 remains unchanged."
+      ]
+    }
+  },
+  "sealed_key": {
+    "seed": "synthetic-cedar-ridge-20261201",
+    "questions": [
+      {
+        "qid": "Q01",
+        "answerable": true,
+        "expected_values": ["$50", "6 hours"]
+      },
+      {
+        "qid": "Q02",
+        "answerable": false,
+        "expected_values": []
+      }
+    ]
+  }
+}
