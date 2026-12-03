@@ -6,70 +6,81 @@
 
 ## What it is
 
-`dungeonOS` runs a **level** as many small, airgapped **rooms** and checks every room with deterministic **gates** before its output can be used downstream (**Execution Fog of War**):
+dungeonOS runs a level as many small steps and checks every step before its result may be used.
 
-- **Room:** A stateless local-model or script step that sees only its own read-only input slice and schema contract (`@room` or `@transform`). Models answer one bounded question (a label from a list, or piece IDs) and never retype source quotes or compute totals.
-- **Transformational gate (`@transform`):** Deterministic Python/Bash script that slices inputs, computes exact arithmetic, pastes verified quotes by ID, and joins results without a model.
-- **Adversarial gate (locks):** Pure-Python checks (JSON schema, value/type maps, exact SHA-256 quote provenance) that refuse bad outputs before anything commits to SQLite.
-- **Bounded Mind (`owl_mind.py`):** Fox chat runs per-turn statelessly through `BoundedMindHarness`—fast reflexes enter the same deterministic gate as model turns, and anything learned goes back to the library rather than rolling chat bloat.
+- A **room** is where a small local model answers one small question: a label from a short list, or the ids of
+  pieces of a source. It never retypes text.
+- A **transformational gate** is a script that does everything that can be done without a model: cut a source
+  into pieces, paste by id, count, join.
+- An **adversarial gate** tries to refuse a result. It is made of locks, each a plain check.
+- Each step sees only what it needs.
 
----
+## What you can use today
 
-## What's new (1 December 2026) & what you can use today
+**The preview: a plugin for Claude Code and Codex, and a command line.** One machine: Linux, Windows 11 with WSL2, or
+an Apple silicon Mac, with [Ollama](https://ollama.com) and a model (tested with gpt-oss:20b on a 16 GB NVIDIA card).
 
-### 1. Python-as-Quest (`level.py` & Open-Run Engine)
-All **16** shipped modules under `modules/` now include round-trip verified `level.py` Python programs (`2,296` rooms total). With `python_programs: true` and `python_programs_open_run: true`, a level is authored in plain Python and admitted once—one level, one database, one ledger—while every room still runs in its own sandbox behind its own gate:
+- **The plugin** makes the agent send a problem through the sealed rooms and let a local model try first, instead of
+  solving it itself. The agent steps in only where a room is refused, and picks the next path. Seven tools; the first
+  takes any request.
+- **The command line** does the same without an agent: `dungeonos run "<request>" --file <material>`. Pathfinder picks
+  the route through the installed modules, the local model answers in the rooms, every gate decides, and the result
+  comes back, or a plain report of the room that stopped it.
+- **A level as a Python program** (new 12/1, off until you set `python_programs: true`). A level is an ordinary Python file.
+  `@room` is a typed call to the model, `@transform` a typed call to a script, and plain `if` and `for` decide what
+  runs next. A refused room comes back as a value, not a crash. With `python_programs_open_run: true` the program is
+  admitted once and every call feeds its rooms into one run: one job, one database, one ledger. Every room still gets
+  its own sandbox, its own gate and its fingerprints.
 
-```python
-from dataclasses import dataclass
-from dungeon import room, lock
+  ```python
+  from dataclasses import dataclass
+  from dungeon import room, lock
 
-@dataclass(frozen=True)
-class OneLine:
-    line: str
+  @dataclass(frozen=True)
+  class OneLine:  line: str
+  @dataclass(frozen=True)
+  class Verdict:  kind: str
 
-@dataclass(frozen=True)
-class Verdict:
-    kind: str
+  @room('number_or_not', OneLine, Verdict,
+        gate=[lock('json_one_of', {'key': 'kind', 'allowed': ['number', 'no-number']}, path='out/answer.json')])
+  def number_or_not(one):
+      """in/input.json has one key "line" holding one sentence. Does it state a number?
+      Write out/answer.json: {"kind": "number"} or {"kind": "no-number"}."""
 
-@room(
-    "number_or_not",
-    OneLine,
-    Verdict,
-    model="local-fast",
-    gate=[lock("json_one_of", {"key": "kind", "allowed": ["number", "no-number"]}, path="out/answer.json")],
-)
-def number_or_not(one):
-    """in/input.json has key "line". Does it state a number? Write out/answer.json."""
+  answers = number_or_not.map([OneLine(text) for text in lines])     # a wave: independent rooms, side by side
+  ```
 
-answers = number_or_not.map([OneLine(t) for t in lines])  # concurrent wave of gated rooms
-```
+  Measured on one machine (16 GB NVIDIA GPU, 30 November – 1 December 2026): a 112-room Python level cleared all 112
+  rooms with zero retries in **46.5 s** on `qwen3:4b` (`3.60 GB` VRAM) vs. **475.4 s** on `gpt-oss:20b` (`12.76 GB`
+  VRAM). Three small models (`qwen3:4b`, `qwen2.5-coder:3b`, `gemma3:4b`) stay resident together in `8.89 GB` VRAM
+  using `model_keep_alive: "30m"`. Optional opt-in settings add deterministic resume (`python_programs_resume: true`),
+  cross-run `FTS5` + recursive CTE GraphRAG recall (`graphrag_recall: true`), clean module lists
+  (`hide_ephemeral_run_levels: true`), and an HTML run viewer (`GET /api/programs/runs/<run_id>/view`).
 
-### 2. 3-Model Resident Local Stack (`model_keep_alive: "30m"`)
-`models.py` honors per-route or config `model_keep_alive` (`"30m"` recommended), keeping three specialist models simultaneously resident in **`8.89 GB` VRAM** on a single `16 GB` GPU:
-- `local-fast` (`qwen3:4b`, `3.60 GB`, `think: false`) — routing, tagging, structured classification
-- `local-code` (`qwen2.5-coder:3b`, `2.24 GB`, `think: false`) — Python/Bash synthesis
-- `local-vision` (`gemma3:4b`, `3.05 GB`, `think: false`) — tile/blueprint inspection
+Architecture, wire schema, and GraphRAG details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).  
+Concept paper series, roadmap & next steps: [docs/concept-papers/README.md](docs/concept-papers/README.md).
+Agent skill for writing and running Python levels: [skills/dungeon-programs/SKILL.md](skills/dungeon-programs/SKILL.md).
+Which model answers, which model or agent plans, and whether anything may leave your machine are settings. How to
+install, what setup fetches, the settings, and how to remove it: [docs/INSTALL.md](docs/INSTALL.md).
 
-### 3. Single-Codepoint Emoji Wire Protocol & SQLite GraphRAG (`graphrag_recall: true`)
-Cleared calls can be serialized into a **13-symbol single-codepoint Unicode wire protocol** (`📦 📭 🧱 🧭 🔒 🔨 📤 🟢 🟡 🔴 💡 🔗 ✂`, `len(ch) == 1` in Python 3), scrubbed on ingest by `redact_pii()` (Microsoft Presidio with deterministic regex fallback), and indexed into zero-dependency **SQLite `FTS5` + recursive CTEs** (`graphrag_store.py`):
-- **-23.0% fewer tokens than XML** on `qwen3:4b` (`2,011` vs. `2,612` tokens across 100 blocks).
-- **`0.341 ms` p50** (`0.378 ms` p95) 3-hop retrieval across `150` unseen blocks (`1.00` recall@5, `0` negative false positives).
+What is in the box: `engine/` and `kernel/` (dungeonOS itself), `modules/` (each with its level, a made-up sample, its
+credits and the licence of anything it builds on), `setup.sh` and `bin/dungeonos`. Setup runs one Test of each module
+on your own model and tells you which ones clear on your machine.
 
-### 4. Deterministic Resume, Clean Boards & Python Runs Viewer
-- **Deterministic Resume (`python_programs_resume: true`):** Caches verified `(room_name, input_hashes)` in `verified_cache.json` so resumed runs replay cleared rooms in **`0.0 s`** (`0.57 s` total vs. `7.22 s` cold = **12.7x faster**).
-- **Clean Module Boards (`hide_ephemeral_run_levels: true`):** Hides ephemeral `prun_*` / `path_*` runs from the module list while keeping them inspectable in the built-in **Python Runs & Room Inspector** (`/python_viewer.js` and `GET /api/programs/runs/<run_id>/view`).
+To check that an install runs this code: `python3 tools/verify_install.py ~/dungeonos` compares it with this
+repository file by file.
 
-### 5. Plugin, CLI, MCP & Subscription Connectors
-- **Plugins & CLI:** Stdio MCP (`bin/dungeonos-mcp`) for Claude Code and Codex, plus `dungeonos run "<request>" --file <material>`.
-- **Remote & Web Chat MCP (`chat_connector.py`):** Streamable HTTP `/mcp` with OAuth 2.1 PKCE + local pairing codes (`sign_in_hosts` configurable).
-- **Subscription & OpenAI-Compatible Routes:** CLI command routes (`codex`, `claude-code`) for Pathfinder planning / Player Two escalation, plus `/v1/chat/completions`.
+**[dungeonos-gates](https://github.com/agentisekai/dungeonos-gates)** (bundled here in [`gates/`](gates/), and also its own repository): the lock library, with the quote lock by
+fingerprint, as one dependency-free Python file, a small command line, and a plugin for Claude Code and Codex.
+A source is cut into fingerprinted pieces; an agent points at pieces by id; a quote that differs from the source
+by one character is refused.
 
----
+## What was measured (29 November 2026)
 
-## Documentation & Reproducible Verification
+One laptop with a 16 GB graphics card, an open-weight 20B model served locally, made-up samples, a test copy of
+the engine. One sample per module. Nobody outside has repeated any of it.
 
-| Resource | What It Covers |
+| | |
 |---|---|
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Open-run state machine, 13-symbol wire schema, SQLite GraphRAG, deterministic resume, and viewer endpoints |
 | [docs/INSTALL.md](docs/INSTALL.md) | Linux / WSL2 / Mac VM setup, `settings.json`, `model_keep_alive`, and 3-model + Codex config |
