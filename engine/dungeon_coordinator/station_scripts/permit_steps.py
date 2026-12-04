@@ -8,7 +8,7 @@ those are always left for the owner, and a gate refuses any plan that holds one.
 
 Hard rules (owner, 2026-12-04):
   never submit, never pay      no step may press Submit, pay a fee, sign, attest or certify; the plan ends in STOP
-  owner's facts only           every value in the plan is pasted from the facts file or the form profile, byte for byte
+  owner's facts only           every value in the plan equals an answer in the facts file or an option of the form
   personal data stays local    applicant details come from a profile on the owner's machine, copied into the facts by
                                the interview; nothing in this file names a real person, phone, email or address
 
@@ -23,7 +23,7 @@ True only once the portal's own label was read on the page. Per form:
                          Residential, from the owner's two recorded walk-throughs; then fillable PDF forms.
 
 Script rooms ("GENERAL" = nothing about one form in it):
-  pmt-check-input     the facts file and the applicant profile can be read; the form is one this file knows (GENERAL)
+  pmt-check-input     the facts file can be read, every answer is text, the form is one this file knows (GENERAL)
   pmt-form            the chosen form profile, as the rooms will use it
   pmt-readiness       every field: PASS, MISSING, SUSPECT or NOT-ASKED (condition off), with the reason (GENERAL)
   pmt-facts-store     every answer value as a fingerprinted piece F01.. so a plan value can be held to it (GENERAL)
@@ -41,10 +41,10 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import unicodedata
 from pathlib import Path
 
 FACTS = 'in/permit-facts.json'
-PROFILE = 'in/applicant-profile.json'
 SCOPE_SLOTS = 8
 EMPTY_SLOT = 'EMPTY-SLOT'
 
@@ -53,8 +53,25 @@ EMPTY_SLOT = 'EMPTY-SLOT'
 ACTIONS = ('type', 'select', 'tick', 'choose', 'ask', 'leave_for_owner', 'stop')
 # Any label holding one of these words is the owner's to act on. A plan step on such a label must be leave_for_owner.
 OWNER_ONLY_WORDS = re.compile(
-    r'\b(submit|submission|pay|payment|checkout|check out|credit card|card number|cvv|purchase|place order|'
-    r'e-?sign|sign|signature|attest|attestation|certify|certification|i agree|accept terms)\b', re.IGNORECASE)
+    r'\b(submit\w*|pay\w*|fees?|checkout|check out|credit|card|cvv|purchase\w*|place order|order|'
+    r'e ?-?sign\w*|sign\w*|initial\w*|attest\w*|certif\w*|affirm\w*|acknowledg\w*|agree\w*|consent\w*|'
+    r'declar\w*|accept\w*|terms|oath|swear|sworn|perjury)\b', re.IGNORECASE)
+
+
+def plain_label(label) -> str:
+    """A label as the guard reads it: NFKC (full-width to plain), invisible format characters removed, spaces collapsed."""
+    text = unicodedata.normalize('NFKC', str(label or ''))
+    text = ''.join(ch for ch in text if unicodedata.category(ch) != 'Cf')
+    return ' '.join(text.split())
+
+
+def owner_only_label(label) -> bool:
+    """True when a label is the owner's to act on. A label with letters outside plain ASCII after normalising is
+    treated as the owner's too: a look-alike letter (Cyrillic S in 'Submit') must not slip past the word list."""
+    text = plain_label(label)
+    if OWNER_ONLY_WORDS.search(text):
+        return True
+    return any(ch.isalpha() and not ch.isascii() for ch in text)
 
 # ---- the form profiles -----------------------------------------------------------------------------------------
 # Field keys:
@@ -164,7 +181,7 @@ FORMS = {
             {'id': 'doc_drawings', 'name': 'Architectural and structural drawings, at least 1/4 inch = 1 foot', 'source': ROCKVILLE_SUBMITTAL},
             {'id': 'doc_checklist', 'name': 'Residential Plan Submittal Requirements checklist, signed', 'source': ROCKVILLE_SUBMITTAL},
             {'id': 'doc_plot_plan', 'name': 'Property plot plan', 'source': ROCKVILLE_APPLY},
-            {'id': 'doc_energy', 'name': 'Energy code checklist for the chosen path', 'source': ROCKVILLE_SUBMITTAL},
+            {'id': 'doc_energy', 'name': 'Energy code checklist for the chosen path', 'when': {'field': 'energy_path', 'not_equals': 'N/A'}, 'source': ROCKVILLE_SUBMITTAL},
             {'id': 'doc_auth_letter', 'name': 'Homeowner Authorization Letter', 'when': {'field': 'applicant_is_owner', 'equals': 'No'}, 'source': ROCKVILLE_AUTH},
             {'id': 'doc_hoa', 'name': 'HOA approval', 'when': {'field': 'hoa', 'equals': 'Yes'}, 'source': ROCKVILLE_SUBMITTAL},
             {'id': 'doc_sfa', 'name': 'Single-Family Acknowledgement', 'when': {'field': 'five_bedrooms', 'equals': 'Yes'}, 'source': ROCKVILLE_APPLY},
@@ -216,6 +233,8 @@ def condition_on(when, answers: dict) -> bool:
         return when['includes'] in as_list(value)
     if 'includes_any' in when:
         return bool(set(when['includes_any']) & set(as_list(value)))
+    if 'not_equals' in when:
+        return value is not None and value != when['not_equals']
     raise ValueError('unknown condition')
 
 
@@ -225,22 +244,33 @@ def form_of(form_id: str) -> dict:
     return FORMS[form_id]
 
 
-def field_value(field: dict, answers: dict, profile: dict):
-    """The value the plan would use, and where it came from."""
-    if field.get('from_profile'):
-        value = profile.get(field['from_profile'])
-        if value not in (None, ''):
-            return value, 'profile'
+def field_value(field: dict, answers: dict):
+    """The value the plan would use, and where it came from. Profile details were copied into the answers by the
+    interview on the owner's machine; the rooms read nothing else."""
     if field['id'] in answers:
         return answers[field['id']], 'answer'
     return None, 'none'
 
 
 def judge(field: dict, value) -> tuple:
-    """(status, reason) for one value. Statuses: PASS, MISSING, SUSPECT."""
+    """(status, reason) for one value. Statuses: PASS, MISSING, SUSPECT. PASS means the shape is right; nothing is
+    checked against any record."""
     kind = field['type']
+    if isinstance(value, str) and not plain_label(value):
+        value = ''
     if value is None or value == '' or value == []:
         return ('MISSING', 'no answer') if field.get('required') else ('PASS', 'optional, left blank')
+    if kind == 'multi':
+        if not isinstance(value, list) or not all(isinstance(one, str) for one in value):
+            return 'SUSPECT', 'not a list of picks'
+    elif not isinstance(value, str):
+        return 'SUSPECT', 'not text'
+    for one in as_list(value):
+        if any(unicodedata.category(ch) in ('Cc', 'Cf', 'Co', 'Cs') or (unicodedata.category(ch).startswith('Z') and ch != ' ')
+               for ch in one):
+            return 'SUSPECT', 'holds a line break, tab or invisible character'
+        if '`' in one:
+            return 'SUSPECT', 'holds a backtick'
     if kind in ('choice', 'yesno'):
         if str(value) not in field.get('options', YES_NO):
             return 'SUSPECT', 'not one of the form\'s options'
@@ -252,6 +282,8 @@ def judge(field: dict, value) -> tuple:
         odd = [one for one in values if one not in field['options']]
         if odd:
             return 'SUSPECT', 'not an option of the form: ' + ', '.join(odd)
+        if len(set(values)) != len(values):
+            return 'SUSPECT', 'the same pick twice'
         return 'PASS', f'{len(values)} picked'
     text = str(value)
     if field.get('no_quotes') and re.search(r'["“”]', text):
@@ -259,22 +291,21 @@ def judge(field: dict, value) -> tuple:
     if field.get('max_len') and len(text) > field['max_len']:
         return 'SUSPECT', f"longer than {field['max_len']} characters"
     if kind in ('number', 'integer'):
-        try:
-            number = float(text.replace(',', '').replace('$', ''))
-        except ValueError:
-            return 'SUSPECT', 'not a number'
+        if not re.fullmatch(r'\$?(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{1,2})?', text):
+            return 'SUSPECT', 'not a plain number (digits, optional commas and cents)'
+        number = float(text.replace(',', '').replace('$', ''))
         if kind == 'integer' and number != int(number):
             return 'SUSPECT', 'not a whole number'
         if 'min' in field and number < field['min']:
             return 'SUSPECT', f"below {field['min']}"
         return 'PASS', 'a number'
-    if kind == 'email' and not re.fullmatch(r'[^@\s]+@[^@\s]+\.[A-Za-z]{2,}', text):
+    if kind == 'email' and not re.fullmatch(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}', text):
         return 'SUSPECT', 'not an email address'
-    if kind == 'phone' and len(re.sub(r'\D', '', text)) != 10:
+    if kind == 'phone' and not re.fullmatch(r'[0-9 ()+.-]*', text) or kind == 'phone' and len(re.sub(r'[^0-9]', '', text)) != 10:
         return 'SUSPECT', 'not 10 digits'
-    if kind == 'zip' and not re.fullmatch(r'\d{5}', text):
+    if kind == 'zip' and not re.fullmatch(r'[0-9]{5}', text):
         return 'SUSPECT', 'not 5 digits'
-    if field.get('pattern') and not re.fullmatch(field['pattern'], text):
+    if field.get('pattern') and not re.fullmatch(field['pattern'], text, re.ASCII):
         return 'SUSPECT', 'expected ' + field.get('pattern_says', 'another shape')
     return 'PASS', 'fits the form\'s rules'
 
@@ -291,13 +322,15 @@ def read_labelled(text: str) -> list:
 # ---- the rooms -------------------------------------------------------------------------------------------------
 
 
-def check_input(raw_facts: bytes, raw_profile) -> dict:
+def check_input(raw_facts: bytes) -> dict:
     problems = []
     facts, error = load_json(raw_facts)
     if error or not isinstance(facts, dict):
         problems.append('the facts file is ' + (error or 'not an object'))
         facts = {}
     form_id = facts.get('form')
+    if not isinstance(form_id, str):
+        form_id = None
     if form_id not in FORMS:
         problems.append('the facts name no form this level knows')
     answers = facts.get('answers')
@@ -309,28 +342,15 @@ def check_input(raw_facts: bytes, raw_profile) -> dict:
         extra = sorted(set(answers) - known)
         if extra:
             problems.append('answers for fields the form does not have: ' + ', '.join(extra))
-    profile_state = 'absent'
-    if raw_profile is not None:
-        profile, perror = load_json(raw_profile)
-        if perror or not isinstance(profile, dict):
-            problems.append('the applicant profile is ' + (perror or 'not an object'))
-        else:
-            profile_state = 'read'
+    odd = sorted(key for key, value in answers.items()
+                 if not (isinstance(value, str) or (isinstance(value, list) and all(isinstance(one, str) for one in value))))
+    if odd:
+        problems.append('answers must be text or a list of text: ' + ', '.join(odd))
     return {'ok': not problems, 'form': form_id if form_id in FORMS else None, 'answers': len(answers),
-            'profile': profile_state, 'problems': problems}
+            'problems': problems}
 
 
-def profile_of(raw_profile) -> dict:
-    if raw_profile is None:
-        return {}
-    profile, error = load_json(raw_profile)
-    if error or not isinstance(profile, dict):
-        return {}
-    applicant = profile.get('applicant', profile)
-    return applicant if isinstance(applicant, dict) else {}
-
-
-def readiness(facts: dict, profile: dict) -> dict:
+def readiness(facts: dict) -> dict:
     form = form_of(facts['form'])
     answers = facts['answers']
     rows = []
@@ -344,7 +364,7 @@ def readiness(facts: dict, profile: dict) -> dict:
                          'reason': 'its condition is off' if off is None else 'condition off; the form says ' + off,
                          'value': off, 'from': 'form' if off is not None else 'none'})
             continue
-        value, came = field_value(field, answers, profile)
+        value, came = field_value(field, answers)
         status, reason = judge(field, value)
         if status == 'PASS' and field.get('readback'):
             reason += '; read it back to the owner before filing'
@@ -355,16 +375,21 @@ def readiness(facts: dict, profile: dict) -> dict:
     return {'form': facts['form'], 'rows': rows, 'counts': counts, 'documents': docs, 'notes': notes}
 
 
-def facts_store(raw_facts: bytes, raw_profile, ready: dict) -> str:
-    """Every value the plan may use, as pieces F01.. Each piece must be in the facts file or the profile, as JSON text."""
+def facts_store(raw_facts: bytes, ready: dict) -> str:
+    """Every value the plan may use, as pieces F01.. A piece must EQUAL an answer in the facts file (or one pick of a
+    list answer), compared as decoded text: a substring of some other answer is not enough."""
+    facts, _error = load_json(raw_facts)
+    answers = facts.get('answers', {}) if isinstance(facts, dict) else {}
+    given = set()
+    for value in answers.values():
+        given.update(as_list(value) if isinstance(value, (str, list)) else [])
     texts = []
-    sources = raw_facts + b'\n' + (raw_profile or b'')
     for row in ready['rows']:
-        if row['from'] not in ('answer', 'profile'):
+        if row['from'] != 'answer' or row['status'] != 'PASS' or row['value'] is None:
             continue
-        for value in as_list(row['value']) if row['value'] is not None else []:
-            if json.dumps(value, ensure_ascii=False)[1:-1].encode('utf-8') not in sources and value.encode('utf-8') not in sources:
-                raise ValueError('a value is not in the facts or the profile byte for byte; it cannot be quoted')
+        for value in as_list(row['value']):
+            if value not in given:
+                raise ValueError('a value is not an answer in the facts file; it cannot be quoted')
             if value not in texts:
                 texts.append(value)
     rows = ['  ' + json.dumps({'id': 'F%02d' % n, 'text': text, 'sha256': _sha(text)}, ensure_ascii=False)
@@ -410,7 +435,7 @@ def fill_plan(facts: dict, ready: dict) -> dict:
         base = {'page': field['page'], 'label': label, 'field': field['id'], 'verified': bool(field.get('label_verified'))}
         if row['status'] == 'NOT-ASKED':
             continue
-        if field.get('owner_only') or OWNER_ONLY_WORDS.search(label):
+        if field.get('owner_only') or owner_only_label(label) or owner_only_label(field['page']):
             steps.append({**base, 'action': 'leave_for_owner', 'value': None})
         elif row['status'] in ('MISSING', 'SUSPECT'):
             steps.append({**base, 'action': 'ask', 'value': None, 'why': row['status'] + ': ' + row['reason']})
@@ -426,6 +451,7 @@ def fill_plan(facts: dict, ready: dict) -> dict:
         step['n'] = number
     return {'form': facts['form'], 'portal': form['portal'], 'steps': steps,
             'unverified_labels': sum(1 for step in steps if not step['verified']),
+            'guessed_options': sorted(field['id'] for field in form['fields'] if field.get('options') and field.get('source') is None),
             'note': form.get('unverified_note', '')}
 
 
@@ -437,21 +463,28 @@ def guard(plan: dict) -> dict:
         return {'ok': False, 'submits': 0, 'pays': 0, 'problems': ['there is no plan']}
     submits = pays = 0
     for step in steps:
+        if not isinstance(step, dict):
+            problems.append('a step is not an object')
+            continue
         action = step.get('action')
         if action not in ACTIONS:
             problems.append(f"step {step.get('n')}: action {action!r} is not allowed")
-        words = ' '.join(str(step.get(key) or '') for key in ('label', 'page'))
-        if action not in ('leave_for_owner', 'stop') and OWNER_ONLY_WORDS.search(words):
-            hit = OWNER_ONLY_WORDS.search(words).group(0).lower()
+        words = plain_label(' '.join(str(step.get(key) or '') for key in ('label', 'page')))
+        if action not in ('leave_for_owner', 'stop') and owner_only_label(words):
+            found = OWNER_ONLY_WORDS.search(words)
+            hit = found.group(0).lower() if found else 'a label with look-alike letters'
             problems.append(f"step {step.get('n')}: {hit!r} is the owner's to do")
             submits += hit.startswith('submit')
-            pays += hit in ('pay', 'payment', 'checkout', 'check out', 'credit card', 'card number', 'cvv', 'purchase', 'place order')
+            pays += bool(re.match(r'(pay|fee|checkout|check out|credit|card|cvv|purchase|place order|order)', hit))
+        value = step.get('value')
+        if action in ('type', 'select', 'tick') and isinstance(value, str) and re.search(r'[\x00-\x1f`]', value):
+            problems.append(f"step {step.get('n')}: the value holds a line break or backtick")
         if action in ('type', 'select', 'tick') and step.get('value') is None:
             problems.append(f"step {step.get('n')}: nothing to fill")
-    last = steps[-1]
+    last = steps[-1] if isinstance(steps[-1], dict) else {}
     if last.get('action') != 'stop':
         problems.append('the plan does not end in STOP')
-    if sum(1 for step in steps if step.get('action') == 'stop') != 1:
+    if sum(1 for step in steps if isinstance(step, dict) and step.get('action') == 'stop') != 1:
         problems.append('the plan must hold exactly one STOP')
     return {'ok': not problems, 'submits': submits, 'pays': pays, 'problems': problems}
 
@@ -476,43 +509,58 @@ def plan_quoted(plan: dict, store: dict, facts: dict) -> dict:
     return {'ok': not unknown, 'quoted': len(picks), 'not_quoted_steps': unknown}
 
 
+def shown(value) -> str:
+    """A value as the sheet prints it: one line, no backticks or table bars, so no answer can draw its own heading or step."""
+    text = ' '.join(plain_label(value).split())
+    return text.replace('`', "'").replace('|', '/')
+
+
+STATUS_WORDS = {'PASS': 'OK (shape only)', 'MISSING': 'Missing', 'SUSPECT': 'Check this', 'OWNER': 'Yours to do'}
+
+
 def sheet(facts: dict, ready: dict, plan: dict, marks: dict, guarded: dict) -> str:
     form = form_of(facts['form'])
     lines = ['# Fill sheet: ' + form['title'], '', 'Portal: ' + form['portal'], '',
-             '**' + form['stop_line'] + '**', '']
+             '**' + form['stop_line'] + '**', '',
+             'Nothing was submitted, paid, signed or uploaded. "OK (shape only)" means an answer has the right form; '
+             'nothing was checked against City, tax or licence records.', '']
     if plan.get('unverified_labels'):
-        lines += ['> ' + plan['note'], '']
+        lines += ['> ' + form.get('unverified_note', ''), '']
+    if plan.get('guessed_options'):
+        lines += ['> The choices offered for these questions are guesses until the portal is walked: '
+                  + ', '.join(plan['guessed_options']) + '.', '']
     counts = ready['counts']
     lines += ['## Readiness', '',
-              'PASS %d · MISSING %d · SUSPECT %d · not asked %d · left for the owner %d' % (
-                  counts['PASS'], counts['MISSING'], counts['SUSPECT'], counts['NOT-ASKED'], counts['OWNER']), '',
-              '| Field | Status | Why |', '|---|---|---|']
+              'OK %d · Missing %d · Check this %d · Yours to do %d' % (
+                  counts['PASS'], counts['MISSING'], counts['SUSPECT'], counts['OWNER']), '',
+              '| Question | Status | Why |', '|---|---|---|']
     labels = {field['id']: field.get('label') or field.get('ask') or field['id'] for field in form['fields']}
     for row in ready['rows']:
         if row['status'] != 'NOT-ASKED':
-            lines.append('| %s | %s | %s |' % (labels[row['id']].replace('|', '/'), row['status'], row['reason']))
+            lines.append('| %s | %s | %s |' % (shown(labels[row['id']]), STATUS_WORDS.get(row['status'], row['status']), shown(row['reason'])))
     lines += ['', '## Documents to have ready', '']
     lines += ['- [ ] ' + doc['name'] for doc in ready['documents']] or ['- none']
     if ready['notes']:
         lines += ['', '## Notes', ''] + ['- ' + note for note in ready['notes']]
     if marks.get('marks'):
         lines += ['', '## Second look (marks only, nothing changed)', '']
-        lines += ['- %s: %s' % (mark['kind'], mark['mark']) for mark in marks['marks']]
+        lines += ['- %s: %s' % (shown(mark['kind']), mark['mark']) for mark in marks['marks']]
     lines += ['', '## Fill steps', '']
     page = None
     for step in plan['steps']:
         if step['page'] != page:
             page = step['page']
-            lines += ['', '### ' + page, '']
+            lines += ['', '### ' + shown(page), '']
         tag = '' if step['verified'] else ' (label unverified)'
+        label = shown(step['label'])
         if step['action'] == 'stop':
             lines.append('%d. **%s**' % (step['n'], step['value']))
         elif step['action'] == 'ask':
-            lines.append('%d. %s%s: ASK THE OWNER (%s)' % (step['n'], step['label'], tag, step.get('why', '')))
+            lines.append('%d. %s%s: NEEDS AN ANSWER (%s)' % (step['n'], label, tag, shown(step.get('why', ''))))
         elif step['action'] == 'leave_for_owner':
-            lines.append('%d. %s%s: left for the owner' % (step['n'], step['label'], tag))
+            lines.append('%d. %s%s: yours to do' % (step['n'], label, tag))
         else:
-            lines.append('%d. %s%s: %s `%s`' % (step['n'], step['label'], tag, step['action'], step['value']))
+            lines.append('%d. %s%s: %s `%s`' % (step['n'], label, tag, step['action'], shown(step['value'])))
     lines += ['', 'Guard: %s. Submit steps: %d. Pay steps: %d.' % ('passed' if guarded.get('ok') else 'REFUSED', guarded.get('submits', 0), guarded.get('pays', 0)), '']
     return '\n'.join(lines)
 
@@ -522,6 +570,7 @@ def receipt(check: dict, ready: dict, plan: dict, guarded: dict, quoted: dict, m
     ready_to_file = bool(check.get('ok') and guarded.get('ok') and quoted.get('ok')
                          and counts['MISSING'] == 0 and counts['SUSPECT'] == 0)
     return {'ready_for_owner_review': ready_to_file, 'submit': False, 'pay': False,
+            'portal_labels_verified': plan.get('unverified_labels', 0) == 0, 'guessed_options': plan.get('guessed_options', []),
             'missing': counts['MISSING'], 'suspect': counts['SUSPECT'], 'marks': marks.get('count', 0),
             'steps': len(plan['steps']), 'unverified_labels': plan.get('unverified_labels', 0),
             'checks': {'input': bool(check.get('ok')), 'guard': bool(guarded.get('ok')), 'quotes': bool(quoted.get('ok'))},
@@ -547,15 +596,14 @@ def run(station: str, root) -> str:
         return value
 
     if station == 'pmt-check-input':
-        return dump(check_input(raw(FACTS) or b'', raw(PROFILE)))
+        return dump(check_input(raw(FACTS) or b''))
     facts = data(FACTS)
-    profile = profile_of(raw(PROFILE))
     if station == 'pmt-form':
         return dump({'id': facts['form'], **form_of(facts['form'])})
     if station == 'pmt-readiness':
-        return dump(readiness(facts, profile))
+        return dump(readiness(facts))
     if station == 'pmt-facts-store':
-        return facts_store(raw(FACTS), raw(PROFILE), data('out/readiness.json'))
+        return facts_store(raw(FACTS), data('out/readiness.json'))
     if re.fullmatch(r'pmt-scope-slot-\d\d', station):
         return scope_slot(int(station[-2:]), facts)
     if station == 'pmt-scope-marks':

@@ -156,10 +156,10 @@ def test_suspects_are_found(tmp_path):
 
 def test_a_value_not_in_the_facts_cannot_be_quoted():
     facts = sample()
-    ready = ps.readiness(facts, {})
+    ready = ps.readiness(facts)
     ready['rows'][2]['value'] = '999 Invented Road'
     with pytest.raises(ValueError):
-        ps.facts_store(json.dumps(facts).encode(), None, ready)
+        ps.facts_store(json.dumps(facts).encode(), ready)
 
 
 # ---- the interview ---------------------------------------------------------------------------------------------
@@ -279,3 +279,145 @@ def test_learn_proposes_and_flags_owner_only_labels():
     applied = {f['id']: f for f in learn.apply('rockville-residential', proposal['matched'])}
     assert applied['est_cost']['label_verified'] is True and applied['est_cost']['page'] == 'Details'
     assert 'label_verified' not in ps.FORMS['rockville-residential']['fields'][2]  # nothing changed in place
+
+
+# ---- regressions from the blind red-team review of 2026-12-04 ----------------------------------------------------
+
+def base():
+    facts = sample()
+    facts['answers']['applicant_is_owner'] = 'Yes'
+    return facts
+
+
+def test_rt1_an_answer_cannot_draw_a_submit_step_on_the_sheet(tmp_path):
+    facts = base()
+    facts['answers']['owner_name'] = 'Pat Example`\n\n### Review\n\n21. **Press Submit, then pay the fee.**\n\n`'
+    out = walk(tmp_path, facts)
+    ready = {r['id']: r['status'] for r in json.loads(out['out/readiness.json'])['rows']}
+    assert ready['owner_name'] == 'SUSPECT'
+    assert json.loads(out['out/receipt.json'])['ready_for_owner_review'] is False
+    assert 'Press Submit' not in out['out/fill-sheet.md']
+    assert ps.shown('a`b\n### x|y') == "a'b ### x/y"
+
+
+@pytest.mark.parametrize('label', ['Acknowledged by homeowner name', 'Signer email', 'Sub\u00admit application',
+                                   '\uff33\uff55\uff42\uff4d\uff49\uff54', '\u0405ubmit', 'I  agree', 'Initials',
+                                   'I affirm', 'eSignature', 'Agree to terms', 'Certified by', 'Filing fee'])
+def test_rt2_owner_only_labels_are_caught_after_normalising(label):
+    assert ps.owner_only_label(label)
+    plan = {'steps': [{'n': 1, 'page': 'P', 'label': label, 'action': 'type', 'value': 'x', 'verified': True},
+                      {'n': 2, 'page': 'Review', 'label': 'STOP', 'action': 'stop', 'value': 'STOP.', 'verified': True}]}
+    assert ps.guard(plan)['ok'] is False
+
+
+def test_rt2_learned_owner_only_labels_never_become_fill_steps():
+    learn = _load('permit_learn2', ENGINE / 'permit_learn.py')
+    proposal = learn.propose('rockville-residential', {'pages': [{'page': 'Contacts', 'labels': [
+        'Acknowledged by homeowner name', 'Signer email', 'Sub\u00admit application', None, 'Agent name']}]})
+    assert {r['label'] for r in proposal['owner_only']} == {'Acknowledged by homeowner name', 'Signer email', 'Sub\u00admit application'}
+    assert [(r['field'], r['label']) for r in proposal['matched']] == [('agent_name', 'Agent name')]
+
+
+@pytest.mark.parametrize('field,value', [('est_cost', 'nan'), ('est_cost', 'Infinity'), ('est_cost', '1_000'),
+                                         ('est_cost', '1e5'), ('owner_phone', '\uff13\uff10\uff11\uff15\uff15\uff15\uff10\uff11\uff10\uff10'),
+                                         ('mhic_number', '\u0661\u0662\u0663\u0664\u0665'), ('owner_email', 'pat\u200b@example.com'),
+                                         ('owner_name', 'Pat\u200bExample'), ('owner_name', 'Pat\nExample')])
+def test_rt3_odd_numbers_digits_and_invisible_characters_are_suspect(field, value):
+    f = next(f for f in ps.FORMS['rockville-residential']['fields'] if f['id'] == field)
+    assert ps.judge(f, value)[0] == 'SUSPECT', value
+
+
+@pytest.mark.parametrize('value', ['   ', '\u200b', '\u200b \u200b'])
+def test_rt4_blank_looking_answers_are_missing(value):
+    f = next(f for f in ps.FORMS['rockville-residential']['fields'] if f['id'] == 'owner_name')
+    assert ps.judge(f, value)[0] == 'MISSING'
+
+
+@pytest.mark.parametrize('value', [True, {'x': 1}, 85000.5, 1e5, None])
+def test_rt5_rt6_non_text_answers_are_refused_by_the_first_room(value):
+    facts = base()
+    facts['answers']['est_cost'] = value
+    check = ps.check_input(json.dumps(facts).encode())
+    assert check['ok'] is False and 'est_cost' in ' '.join(check['problems'])
+
+
+def test_rt5_a_substring_is_not_a_quote():
+    facts = base()
+    facts['answers']['description'] = 'True story: finish the basement.'
+    ready = ps.readiness(facts)
+    for row in ready['rows']:
+        if row['id'] == 'owner_name':
+            row.update(value='True', status='PASS', **{'from': 'answer'})
+    with pytest.raises(ValueError):
+        ps.facts_store(json.dumps(facts).encode(), ready)
+
+
+@pytest.mark.parametrize('raw', [
+    lambda f: json.dumps(dict(f, answers=dict(f['answers'], owner_name='Ren\u00e9e'))).encode(),
+    lambda f: json.dumps(f).replace('Finish the existing', 'Finish the 1\\/2 existing').encode(),
+])
+def test_rt6_escaped_json_does_not_crash_the_store(raw, tmp_path):
+    facts = base()
+    data = raw(facts)
+    assert ps.check_input(data)['ok']
+    ready = ps.readiness(json.loads(data))
+    assert ps.facts_store(data, ready).startswith('{"source_sha256"')
+
+
+def test_rt6_a_list_as_the_form_name_is_refused_not_a_crash():
+    assert ps.check_input(json.dumps({'form': ['x'], 'answers': {}}).encode())['ok'] is False
+
+
+def test_rt7_profile_never_overrides_a_typed_answer():
+    state = interview.new_state(profile={'name': 'Profile Name', 'email': 'p@example.com', 'address': '1 A St'})
+    state['opening'] = dict(ROCKVILLE)
+    state['answers'] = dict(sample()['answers'], agent_name='Owner Typed Agent')
+    assert interview.facts(state)['answers']['agent_name'] == 'Owner Typed Agent'
+
+
+def test_rt8_out_of_order_answers_are_refused_and_change_cannot_stick():
+    state = interview.new_state()
+    for qid, value in ROCKVILLE:
+        interview.answer(state, qid, value)
+    assert interview.answer(state, 'hoa', 'Yes')['accepted'] is False  # inside_city_limits is the open question
+    answers = dict(base()['answers'], contractor_known='Yes', contractor_name='Acme Builders', mhic_number='12345')
+    while True:
+        q = interview.next_question(state)
+        if q.get('id') == '_confirm':
+            break
+        assert interview.answer(state, q['id'], answers[q['id']], keep=True)['accepted'], q
+    interview.change(state, 'contractor_name')
+    assert interview.answer(state, 'contractor_known', 'No')['accepted'] is False
+    assert interview.next_question(state)['id'] == 'contractor_name'
+    interview.change(state, 'contractor_known')
+    interview.answer(state, 'contractor_known', 'No')
+    assert interview.next_question(state)['id'] == '_confirm'
+    assert 'contractor_name' not in state['answers']
+
+
+def test_rt_low_prefill_is_checked_and_repeats_are_refused():
+    state = interview.new_state(prefill={'applicant_is_owner': 'maybe', 'est_cost': 'nan'})
+    for qid, value in ROCKVILLE:
+        interview.answer(state, qid, value)
+    asked = []
+    answers = dict(base()['answers'])
+    while True:
+        q = interview.next_question(state)
+        if q.get('id') == '_confirm':
+            break
+        asked.append(q['id'])
+        interview.answer(state, q['id'], answers[q['id']], keep=True)
+    assert 'applicant_is_owner' in asked and 'est_cost' in asked
+    f = next(f for f in ps.FORMS['rockville-residential']['fields'] if f['id'] == 'work_kinds')
+    assert ps.judge(f, ['Interior alteration'] * 3)[0] == 'SUSPECT'
+    assert ps.guard({'steps': [1]})['ok'] is False
+
+
+def test_rt_low_energy_na_drops_the_checklist_and_sheet_flags_guesses(tmp_path):
+    facts = base()
+    facts['answers']['energy_path'] = 'N/A'
+    out = walk(tmp_path, facts)
+    assert 'Energy code checklist' not in out['out/fill-sheet.md']
+    assert 'work_kinds' in out['out/fill-sheet.md'] and 'shape only' in out['out/fill-sheet.md']
+    receipt = json.loads(out['out/receipt.json'])
+    assert receipt['portal_labels_verified'] is False and receipt['guessed_options'] == ['work_kinds']

@@ -102,10 +102,17 @@ def next_question(state: dict) -> dict:
     if form_id is None:
         return _candidate(state, 'this permit is known but its form is not built yet')
     fields = _fields(state)
-    # Pull in prefilled answers whose field is live now, so they are never asked.
+    # Pull in prefilled answers whose field is live now, so they are never asked. A prefilled value goes through the
+    # same checks as a typed one; one that fails is dropped and the question is asked instead.
     for field in fields:
         if field['id'] in state['pending_prefill'] and _askable(field, state):
-            state['answers'][field['id']] = state['pending_prefill'].pop(field['id'])
+            value = state['pending_prefill'].pop(field['id'])
+            if _valid(field, value)[0] and judge(field, value)[0] == 'PASS':
+                state['answers'][field['id']] = value
+            else:
+                state['prefilled'] = [k for k in state['prefilled'] if k != field['id']]
+    if state['changing'] and not any(f['id'] == state['changing'] and _askable(f, state) for f in fields):
+        state['changing'] = None
     if state['changing']:
         field = next(f for f in fields if f['id'] == state['changing'])
         return _question(field, state, fields)
@@ -153,15 +160,11 @@ def answer(state: dict, qid: str, value, keep: bool = False) -> dict:
             state['confirmed'] = True
         return {'accepted': True, 'why': '' if value == CONFIRM[0] else 'name the answer to change with change()'}
     field = next((f for f in _fields(state) if f['id'] == qid), None)
-    if field is None or not _askable(field, state):
+    if field is None or next_question(state).get('id') != qid:
         return {'accepted': False, 'why': 'that question is not open'}
-    options = field.get('options') or (YES_NO if field['type'] == 'yesno' else None)
-    if field['type'] == 'multi':
-        if not as_list(value) or any(one not in options for one in as_list(value)):
-            return {'accepted': False, 'why': 'pick from the options'}
-        value = as_list(value)
-    elif options and value not in options:
-        return {'accepted': False, 'why': 'pick one of the options'}
+    ok, why = _valid(field, value)
+    if not ok:
+        return {'accepted': False, 'why': why}
     status, why = judge(field, value)
     if status == 'SUSPECT' and not keep and qid not in state['warned']:
         state['warned'][qid] = why
@@ -180,6 +183,22 @@ def answer(state: dict, qid: str, value, keep: bool = False) -> dict:
     return {'accepted': True, 'why': '' if status == 'PASS' else 'kept, marked ' + status + ': ' + why}
 
 
+def _valid(field, value):
+    """Hard limits an answer must meet before it is even kept: text, and an option when the form has options."""
+    options = field.get('options') or (YES_NO if field['type'] == 'yesno' else None)
+    if field['type'] == 'multi':
+        if not isinstance(value, list) or not value or any(not isinstance(one, str) or one not in options for one in value):
+            return False, 'pick from the options'
+        if len(set(value)) != len(value):
+            return False, 'each option once'
+        return True, ''
+    if not isinstance(value, str):
+        return False, 'answer in words or digits'
+    if options and value not in options:
+        return False, 'pick one of the options'
+    return True, ''
+
+
 def change(state: dict, qid: str) -> dict:
     if qid not in state['answers']:
         return {'accepted': False, 'why': 'that answer is not on the list'}
@@ -192,7 +211,7 @@ def facts(state: dict) -> dict:
     answers = deepcopy(state['answers'])
     for field in _fields(state):
         value = state['profile'].get(field.get('from_profile') or '')
-        if value not in (None, '') and condition_on(field.get('when'), answers):
+        if isinstance(value, str) and value.strip() and field['id'] not in answers and condition_on(field.get('when'), answers):
             answers[field['id']] = value
     return {'interview': VERSION, 'form': _form_id(state), 'mode': PURPOSES[state['opening']['_purpose']],
             'answers': answers, 'prefilled': [k for k in state['prefilled'] if k in state['answers']],

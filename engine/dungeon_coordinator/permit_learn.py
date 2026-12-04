@@ -19,10 +19,10 @@ import sys
 from pathlib import Path
 
 try:
-    from .station_scripts.permit_steps import FORMS, OWNER_ONLY_WORDS
+    from .station_scripts.permit_steps import FORMS, owner_only_label, plain_label
 except ImportError:
     sys.path.insert(0, str(Path(__file__).resolve().parent / 'station_scripts'))
-    from permit_steps import FORMS, OWNER_ONLY_WORDS  # type: ignore
+    from permit_steps import FORMS, owner_only_label, plain_label  # type: ignore
 
 STOP_WORDS = {'the', 'of', 'a', 'an', 'and', 'or', 'number', 'no', 'your', 'please', 'enter', 'select'}
 
@@ -44,21 +44,32 @@ def _score(label, field):
 
 def propose(form_id: str, walkthrough: dict, threshold: float = 0.45) -> dict:
     fields = [f for f in FORMS[form_id]['fields'] if f.get('form') is not False and not f.get('owner_only')]
-    matched, unmatched, owner_only, taken = [], [], [], set()
-    for page in walkthrough.get('pages', []):
-        for label in page.get('labels', []):
-            if OWNER_ONLY_WORDS.search(label):
-                owner_only.append({'page': page['page'], 'label': label})
+    labels, owner_only = [], []
+    for page in walkthrough.get('pages', []) if isinstance(walkthrough, dict) else []:
+        if not isinstance(page, dict):
+            continue
+        for label in page.get('labels', []) or []:
+            if not isinstance(label, str) or not plain_label(label):
                 continue
-            scored = sorted(((_score(label, f), f['id']) for f in fields if f['id'] not in taken), reverse=True)
-            if scored and scored[0][0] >= threshold:
-                score, fid = scored[0]
-                taken.add(fid)
-                matched.append({'field': fid, 'page': page['page'], 'label': label, 'score': round(score, 2)})
+            if owner_only_label(label) or owner_only_label(page.get('page', '')):
+                owner_only.append({'page': page.get('page'), 'label': label})
             else:
-                unmatched.append({'page': page['page'], 'label': label})
-    unseen = [f['id'] for f in fields if f['id'] not in taken]
-    return {'form': form_id, 'matched': matched, 'unmatched': unmatched, 'unseen': unseen, 'owner_only': owner_only,
+                labels.append((str(page.get('page')), label))
+    # Best pairs first across the whole walk-through, so one early weak match cannot push a later strong one aside.
+    pairs = sorted(((_score(plain_label(label), f), n, f['id']) for n, (_page, label) in enumerate(labels) for f in fields),
+                   key=lambda row: (-row[0], row[1], row[2]))
+    matched, used_labels, used_fields = {}, set(), set()
+    for score, n, fid in pairs:
+        if score < threshold:
+            break
+        if n in used_labels or fid in used_fields:
+            continue
+        used_labels.add(n)
+        used_fields.add(fid)
+        matched[n] = {'field': fid, 'page': labels[n][0], 'label': labels[n][1], 'score': round(score, 2)}
+    return {'form': form_id, 'matched': [matched[n] for n in sorted(matched)],
+            'unmatched': [{'page': page, 'label': label} for n, (page, label) in enumerate(labels) if n not in matched],
+            'unseen': [f['id'] for f in fields if f['id'] not in used_fields], 'owner_only': owner_only,
             'approve_note': 'Nothing is changed until the owner approves. Approved matches set page, label and label_verified.'}
 
 
