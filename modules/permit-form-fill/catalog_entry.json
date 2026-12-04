@@ -1,0 +1,18 @@
+{
+ "_note": "Draft road-sign card for catalog_tags.json (branch claude/road-signs-20261204). Field names follow TAXONOMY.md; adjust to the catalog's real schema when merging.",
+ "module": "permit_form_fill_v1",
+ "name": "Permit Form Fill",
+ "use_type": "Permits & compliance",
+ "use_case": "For a request to fill out, prepare or check a building permit application.",
+ "does": "Asks the permit facts step by step, checks every answer against the form's rules, and writes a page-by-page fill plan with a readiness table and a document list. Never submits, pays or signs.",
+ "takes": [{"file": "in/permit-facts.json", "kind": "permit interview answers (from permit_interview.py)"}],
+ "gives": [{"file": "out/fill-sheet.md", "kind": "report"}, {"file": "out/fill-plan.json", "kind": "fill plan"}, {"file": "out/receipt.json", "kind": "receipt"}],
+ "opens_with": "permit_interview: purpose, then place, then permit kind, then the form's facts, then a read-back",
+ "forms": ["rockville-residential"],
+ "next_forms": ["Washington DC Permit Wizard: Alteration and Repair", "Prince George's County Momentum: Residential", "fillable PDF forms"],
+ "not": ["submitting, paying, signing or uploading anything", "permits for unincorporated Montgomery County (County DPS)", "deciding whether a permit is needed", "zoning or code advice"],
+ "material": "none needed; the interview collects it. A project file can prefill answers.",
+ "stage": "gated, untested",
+ "cost": {"rooms": 26, "model_rooms": 8},
+ "phrasings": ["fill out my permit application", "help me apply for a building permit in Rockville", "do I have everything for the permit", "prep the permit forms for this job", "Rockville residential permit"]
+}

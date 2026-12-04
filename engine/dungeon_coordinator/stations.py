@@ -13570,6 +13570,9 @@ STATIONS: dict[str, dict[str, Any]] = {
 }
 
 
+from .permit_stations import PERMIT_STATIONS  # noqa: E402  (Permit Form Fill, 2026-12-04)
+STATIONS.update(PERMIT_STATIONS)
+
 # Private verticals remain local components; the generic add-on does not ship them.
 _DEMO_LABELS = {}
 if find_spec(__package__ + '.private_stations') is not None:

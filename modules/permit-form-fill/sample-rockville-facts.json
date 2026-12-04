@@ -1,0 +1,25 @@
+{
+ "interview": "permit-interview-1",
+ "form": "rockville-residential",
+ "mode": "fill",
+ "answers": {
+  "inside_city_limits": "Yes, City of Rockville",
+  "application": "Residential Construction Permit Application",
+  "address": "100 Sample Street",
+  "tax_account": "04-00000000",
+  "owner_name": "Pat Example",
+  "owner_email": "pat@example.com",
+  "owner_phone": "301-555-0100",
+  "applicant_is_owner": "No",
+  "work_kinds": ["Interior alteration", "Basement finish"],
+  "description": "Finish the existing basement with a new bedroom, a full bath and a family room. Replace kitchen cabinets and counters on the first floor. No structural changes.",
+  "est_cost": 85000,
+  "area_sqft": 900,
+  "five_bedrooms": "No",
+  "hoa": "Yes",
+  "energy_path": "Prescriptive",
+  "contractor_known": "No"
+ },
+ "prefilled": [],
+ "confirmed_by_owner": true
+}
