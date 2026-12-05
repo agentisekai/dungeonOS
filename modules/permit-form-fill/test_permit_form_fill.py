@@ -421,3 +421,22 @@ def test_rt_low_energy_na_drops_the_checklist_and_sheet_flags_guesses(tmp_path):
     assert 'work_kinds' in out['out/fill-sheet.md'] and 'shape only' in out['out/fill-sheet.md']
     receipt = json.loads(out['out/receipt.json'])
     assert receipt['portal_labels_verified'] is False and receipt['guessed_options'] == ['work_kinds']
+
+
+def test_project_info_csv_prefills_and_still_gets_checked():
+    text = 'site_address,100 Sample Street\nowner_of_record,Pat Example\nclient_rep_phone,555-0100\ngc_firm,\ndesigner_name,Sam Sample\n'
+    prefill = interview.prefill_from_project_info(text)
+    assert prefill == {'address': '100 Sample Street', 'owner_name': 'Pat Example', 'owner_phone': '555-0100'}
+    state = interview.new_state(prefill)
+    for qid, value in ROCKVILLE:
+        interview.answer(state, qid, value)
+    asked = []
+    answers = dict(base()['answers'])
+    while True:
+        q = interview.next_question(state)
+        if q.get('id') == '_confirm':
+            break
+        asked.append(q['id'])
+        interview.answer(state, q['id'], answers[q['id']], keep=True)
+    assert 'address' not in asked and 'owner_name' not in asked
+    assert 'owner_phone' in asked  # a 7-digit phone from the file fails the check and is asked instead

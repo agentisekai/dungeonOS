@@ -53,6 +53,27 @@ OPENING = [
 CONFIRM = ['Yes, these are right', 'Change one answer']
 
 
+# project_info.csv keys (the Zorro project file, also read by the permit-form-fill PDF skill) -> interview field ids.
+# Only keys whose meaning matches one field exactly; anything else is asked.
+PROJECT_INFO_KEYS = {
+    'site_address': 'address', 'owner_of_record': 'owner_name', 'client_rep_phone': 'owner_phone',
+    'gc_firm': 'contractor_name', 'gc_license': 'mhic_number',
+}
+
+
+def prefill_from_project_info(text: str) -> dict:
+    """key,value rows of a project_info.csv -> prefill answers. Blank values are skipped."""
+    import csv
+    import io
+    out = {}
+    for row in csv.reader(io.StringIO(text)):
+        if len(row) >= 2 and row[0].strip() in PROJECT_INFO_KEYS and row[1].strip():
+            out[PROJECT_INFO_KEYS[row[0].strip()]] = row[1].strip()
+    if 'contractor_name' in out:
+        out['contractor_known'] = 'Yes'
+    return out
+
+
 def new_state(prefill: dict | None = None, profile: dict | None = None) -> dict:
     """prefill: answers already known (from a project file); profile: applicant details kept on the owner's machine."""
     return {'version': VERSION, 'opening': {}, 'answers': {}, 'prefilled': sorted((prefill or {}).keys()),
