@@ -16,6 +16,21 @@ import urllib.request
 from pathlib import Path
 
 
+def private_pack_rows(app):
+    """Modules of private packs (a private repository checked out at <app>/private-packs, or the folders named in
+    DUNGEONOS_PRIVATE_PACKS): <root>/packs/<pack>/module_row.json plus the level in <root>/packs/<pack>/module/."""
+    import os
+    raw = os.environ.get('DUNGEONOS_PRIVATE_PACKS')
+    roots = [Path(item).expanduser() for item in raw.split(os.pathsep) if item] if raw else [app / 'private-packs']
+    rows = []
+    for root in roots:
+        for row_file in sorted(root.glob('packs/*/module_row.json')):
+            row = json.loads(row_file.read_text())
+            row['folder'] = str(row_file.parent / 'module')
+            rows.append(row)
+    return rows
+
+
 def main():
     home = Path(sys.argv[1]).expanduser().resolve()
     app, data = home / 'app', home / 'data'
@@ -31,6 +46,7 @@ def main():
     if report.get('build_id') != build:
         report = {'build_id': build, 'model': settings['model'], 'modules': {}}
     modules = json.loads((app / 'modules' / 'modules.json').read_text())['modules']
+    modules += private_pack_rows(app)
     only = sys.argv[sys.argv.index('--only') + 1] if '--only' in sys.argv else None
     before = (call('board_list', {}) or {}).get('active_dungeon_id')
     for module in sorted(modules, key=lambda m: m['rooms']):
@@ -49,7 +65,7 @@ def main():
             continue
         if only and pack != only:
             continue
-        folder = app / 'modules' / pack
+        folder = Path(module['folder']) if module.get('folder') else app / 'modules' / pack
         row = report['modules'].get(pack) or {}
         if row.get('tested') and '--again' not in sys.argv:
             print(f"  {module['name']}: already Tested on this build")
