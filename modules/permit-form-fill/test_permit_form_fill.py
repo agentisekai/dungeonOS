@@ -440,3 +440,28 @@ def test_project_info_csv_prefills_and_still_gets_checked():
         interview.answer(state, q['id'], answers[q['id']], keep=True)
     assert 'address' not in asked and 'owner_name' not in asked
     assert 'owner_phone' in asked  # a 7-digit phone from the file fails the check and is asked instead
+
+
+def test_workflow_runs_end_to_end_and_hands_answers_to_the_pdf_skill(tmp_path):
+    wf = _load('permit_workflow', HERE / 'run_workflow.py')
+    (tmp_path / 'skill' / 'scripts').mkdir(parents=True)
+    (tmp_path / 'skill' / 'maps').mkdir()
+    (tmp_path / 'skill' / 'scripts' / 'form_fill.py').write_text(
+        "import sys,json\na=sys.argv\nopen(a[a.index('--out')+1],'w').write(json.dumps(a[1:]))\n")
+    (tmp_path / 'skill' / 'maps' / 'green.json').write_text('{}')
+    (tmp_path / 'blank.pdf').write_text('x')
+    (tmp_path / 'project_info.csv').write_text('site_address,100 Sample Street\nowner_of_record,Pat Example\n')
+    s = dict(base()['answers'])
+    pairs = list(ROCKVILLE) + [[f['id'], s[f['id']]] for f in ps.FORMS['rockville-residential']['fields']
+                               if f['id'] in s and f['id'] not in ('address', 'owner_name')]
+    pairs.append(['_confirm', 'Yes, these are right'])
+    (tmp_path / 'answers.json').write_text(json.dumps(pairs))
+    out = tmp_path / 'out'
+    code = wf.main(['--project', str(tmp_path / 'project_info.csv'), '--answers', str(tmp_path / 'answers.json'),
+                    '--out', str(out), '--form-fill', str(tmp_path / 'skill'), '--pdf', f"green={tmp_path / 'blank.pdf'}"])
+    assert code == 0
+    receipt = json.loads((out / 'workflow-receipt.json').read_text())
+    assert receipt['submit'] is False and receipt['pay'] is False and receipt['sign'] is False
+    assert receipt['steps']['readiness']['ready_for_owner_review'] is True
+    called = json.loads((out / 'green DRAFT.pdf').read_text())
+    assert 'site_address=100 Sample Street' in called and 'STOP' in (out / 'fill-sheet.md').read_text()
