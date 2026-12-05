@@ -46,7 +46,7 @@ The plugin talks to the engine on this machine only.
 **From the command line.**
 
 ```sh
-~/dungeonos/dungeonos run "Total what we paid each contractor this year and tell me who needs a 1099-NEC" --file payments.json
+~/dungeonos/dungeonos run "Tighten these notes into a one-page article" --file notes.md
 ~/dungeonos/dungeonos run --read <id>          # read a run again, or one started with --no-wait
 ~/dungeonos/dungeonos run "..." --plan-only    # the plan and the finish line, nothing run
 ~/dungeonos/dungeonos run "..." --module <id> --file notes.md    # run one named module
