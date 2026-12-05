@@ -17,8 +17,7 @@ What a module needs before it can ship:
 - a `CREDITS.md`, and the licence of anything it builds on in a `vendor/` folder;
 - it clears a Test on a clean install, on the model it says it was tested with.
 
-Look at `modules/contractor-1099/` for a small one and `modules/financial-analyst/` for one that wraps third-party
-scripts unmodified. Open an issue first to say what you want to build.
+Look at `modules/web-site-builder/` or `modules/writing-and-editing/` for an example. Open an issue first to say what you want to build.
 
 ## Engine pull requests
 

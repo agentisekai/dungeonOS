@@ -1,1 +1,0 @@
-Run the month-end close checks on the attached close pack: reconcile the bank to the general ledger and prove it, review the account changes against last month, plan the close calendar, and report every open, aged or unexplained item.

@@ -117,7 +117,7 @@ python3 tools/verify_install.py ~/dungeonos
 ## What is not done
 
 - **Installers & OS support:** Installers are unsigned (`SHA-256` checksums provided on releases). Native Linux and Windows 11 (WSL2) share one `setup.sh` package; macOS runs via Linux VM (`--model-link` to Metal Ollama). Native one-click `.exe`/`.dmg` wrappers are not yet built.
-- **Full live module coverage:** Only `writing-and-editing` (`112/112` rooms) has been run end-to-end live on the new Python engine. `audit-bookkeeping` (`143` rooms) and `legal-citation-check` (`244` rooms) are structurally verified (`level.py` parity) and bounded smoke-tested on synthetic fixtures, not run full end-to-end live yet.
+- **Full live module coverage:** Only `writing-and-editing` (`112/112` rooms) has been run end-to-end live on the new Python engine. `audit-bookkeeping` (`143` rooms) is structurally verified (`level.py` parity) and bounded smoke-tested on synthetic fixtures, not run full end-to-end live yet.
 - **Pathfinder is in beta:** Route picking and `not_covered` refusal are active, while full multi-run crystallization and concurrency coverage are still in testing.
 - **JavaScript pre-gate:** Python and Bash coding rooms clear end-to-end; `.js` rooms hold in pre-gate until `node` is baked into the `dungeon-runtime-v1` Docker image.
 - **Fox fallback routing:** Deterministic reflexes and `BoundedMindHarness` gating run on every turn, while non-reflex fallback turns still target `local-main` (`gpt-oss:20b`) by default.
