@@ -1,6 +1,6 @@
 {
   "version": "0.1.0-preview.1",
-  "engine_id": "c5309d44b44f",
+  "engine_id": "615f507afebc",
   "python_version": "3.14.10",
   "modules": [
     {
@@ -26,50 +26,6 @@
       "register_output": "assistant script rooms registered: 89"
     },
     {
-      "pack": "financial-analyst",
-      "name": "Financial Analyst",
-      "level_id": "financial_analyst_v1",
-      "rooms": 147,
-      "model_rooms": 51,
-      "sample": "sample-harbor-row.json",
-      "bind_as": "in/financial-data.json",
-      "third_party": true,
-      "register_output": "financial analyst script rooms registered: 96"
-    },
-    {
-      "pack": "month-end-close",
-      "name": "Month-End Close",
-      "level_id": "month_end_close_v1",
-      "rooms": 96,
-      "model_rooms": 14,
-      "sample": "sample-close-pack.md",
-      "bind_as": "in/close-pack.md",
-      "third_party": true,
-      "register_output": "month-end close script rooms registered: 82"
-    },
-    {
-      "pack": "contractor-1099",
-      "name": "Contractor 1099 Tracking",
-      "level_id": "contractor_1099_v1",
-      "rooms": 44,
-      "model_rooms": 8,
-      "sample": "sample-harbor-row-contractors.json",
-      "bind_as": "in/contractor-payments.json",
-      "third_party": true,
-      "register_output": "contractor 1099 script rooms registered: 36"
-    },
-    {
-      "pack": "client-profitability",
-      "name": "Client Profitability",
-      "level_id": "client_profitability_v1",
-      "rooms": 49,
-      "model_rooms": 6,
-      "sample": "sample-tidewater-clients.json",
-      "bind_as": "in/client-jobs.json",
-      "third_party": true,
-      "register_output": "client profitability script rooms registered: 43"
-    },
-    {
       "pack": "rea-investigation",
       "name": "REA Investigation",
       "level_id": "rea_investigation_v2",
@@ -90,28 +46,6 @@
       "bind_as": "in/game-pitch.md",
       "third_party": false,
       "register_output": "game script rooms registered: 111"
-    },
-    {
-      "pack": "tax-prep",
-      "name": "Tax Prep",
-      "level_id": "tax_prep_v1",
-      "rooms": 171,
-      "model_rooms": 70,
-      "sample": "sample-larkfield-studio-expenses.json",
-      "bind_as": "in/expenses.json",
-      "third_party": true,
-      "register_output": "tax prep script rooms registered: 101"
-    },
-    {
-      "pack": "three-statement-tieout",
-      "name": "Three-Statement Tie-Out",
-      "level_id": "three_statement_tieout_v1",
-      "rooms": 172,
-      "model_rooms": 4,
-      "sample": "sample-larkspur-lane-model.json",
-      "bind_as": "in/three-statement-model.json",
-      "third_party": true,
-      "register_output": "three-statement tie-out script rooms registered: 168"
     },
     {
       "pack": "archify",
@@ -145,17 +79,6 @@
       "bind_as": "in/books.json",
       "third_party": false,
       "register_output": "audit and bookkeeping script steps registered: 110"
-    },
-    {
-      "pack": "legal-citation-check",
-      "name": "Legal Citation Check",
-      "level_id": "legal_citation_check_v1",
-      "rooms": 244,
-      "model_rooms": 80,
-      "sample": "sample-shelf-made-up.json",
-      "bind_as": "in/shelf.json",
-      "third_party": false,
-      "register_output": "legal citation check script rooms registered: 164"
     },
     {
       "pack": "accounting-and-finance",
