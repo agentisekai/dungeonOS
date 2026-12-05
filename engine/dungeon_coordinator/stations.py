@@ -13624,7 +13624,62 @@ def load_installed(folder: Path | None = None) -> list[str]:
     return added
 
 
+
+PRIVATE_PACKS_ENV = 'DUNGEONOS_PRIVATE_PACKS'
+DEFAULT_PRIVATE_PACKS = Path(__file__).resolve().parents[2] / 'private-packs'
+
+
+def _untuple(value):
+    if isinstance(value, dict):
+        if set(value) == {'__tuple__'}:
+            return tuple(_untuple(v) for v in value['__tuple__'])
+        return {k: _untuple(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_untuple(v) for v in value]
+    return value
+
+
+def private_pack_roots() -> list[Path]:
+    """Where private module packs are looked for: the folders named in DUNGEONOS_PRIVATE_PACKS (separated like
+    PATH), else <app>/private-packs. Private packs live in their own private repository and are never part of
+    this public one (private-packs/ is git-ignored)."""
+    import os as _os
+    raw = _os.environ.get(PRIVATE_PACKS_ENV)
+    roots = [Path(item).expanduser() for item in raw.split(_os.pathsep) if item] if raw else [DEFAULT_PRIVATE_PACKS]
+    return [root for root in roots if root.is_dir()]
+
+
+def load_private_packs(roots: list[Path] | None = None) -> list[str]:
+    """Add the script rooms of private packs: <root>/packs/<pack>/stations_pack.json names each room's script by
+    file name, and the script sits in <root>/packs/<pack>/station_scripts/. Data only: nothing of a pack is
+    imported or run here. A pack that is malformed is skipped whole; a built-in room is never replaced.
+    Returns the ids added."""
+    import json as _json
+    added = []
+    for root in (private_pack_roots() if roots is None else roots):
+        for path in sorted(Path(root).glob('packs/*/stations_pack.json')):
+            scripts_dir = path.parent / 'station_scripts'
+            try:
+                pack = _json.loads(path.read_text(encoding='utf-8'))
+                rows = {}
+                for station_id, entry in dict(pack['stations']).items():
+                    script = scripts_dir / Path(str(entry['script_file'])).name
+                    if (not _STATION_ID.fullmatch(station_id) or not script.is_file() or script.is_symlink()
+                            or (station_id in STATIONS and STATIONS[station_id].get('private_pack') != path.parent.name)):
+                        raise ValueError('bad room ' + station_id)
+                    meta = _untuple(dict(entry))
+                    meta['script_file'] = script
+                    meta['private_pack'] = path.parent.name
+                    rows[station_id] = meta
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+            STATIONS.update(rows)
+            added.extend(rows)
+    return added
+
+
 load_installed()
+load_private_packs()
 
 
 def get_station(station_id: str) -> dict[str, Any]:
