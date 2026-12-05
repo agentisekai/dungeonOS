@@ -1,0 +1,24 @@
+{
+ "form": "City of Rockville Homeowner Authorization Letter (fillable PDF, 16 fields; fields read 2026-12-05 with PyMuPDF)",
+ "source": "https://www.rockvillemd.gov/wp-content/uploads/2025/10/Homeowner-Authorization-Letter.pdf",
+ "mode": "acroform",
+ "notes": "The homeowner signs (field 'Homeowners Signature' is never filled). Office-use line left blank. Fields undefined_3..5 (lower block, purpose unverified) are left blank.",
+ "derived": {
+  "applicant_name": "{designer_name}",
+  "applicant_email": "{designer_email}",
+  "applicant_address": "{designer_address}"
+ },
+ "fields": [
+  {"label": "Date", "value": "{application_date}", "acroform": "Date"},
+  {"label": "Homeowner name", "value": "{owner_of_record}", "acroform": "As the homeowner I"},
+  {"label": "Agent name", "value": "{applicant_name}", "acroform": "Name"},
+  {"label": "Agent email", "value": "{applicant_email}", "acroform": "Email"},
+  {"label": "Agent address", "value": "{applicant_address}", "acroform": "Address"},
+  {"label": "Property location of work", "value": "{site_address}", "acroform": "Property Location of Work"},
+  {"label": "Property tax account number", "value": "{tax_account}", "acroform": "Property Tax Account Number"},
+  {"label": "Homeowner email", "value": "{owner_email}", "acroform": "Email Address"},
+  {"label": "Homeowner phone, area code", "value": "{owner_phone_area}", "acroform": "Homeowners main contact number"},
+  {"label": "Homeowner phone, first 3", "value": "{owner_phone_prefix}", "acroform": "undefined"},
+  {"label": "Homeowner phone, last 4", "value": "{owner_phone_line}", "acroform": "undefined_2"}
+ ]
+}

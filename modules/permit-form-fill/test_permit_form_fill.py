@@ -465,3 +465,15 @@ def test_workflow_runs_end_to_end_and_hands_answers_to_the_pdf_skill(tmp_path):
     assert receipt['steps']['readiness']['ready_for_owner_review'] is True
     called = json.loads((out / 'green DRAFT.pdf').read_text())
     assert 'site_address=100 Sample Street' in called and 'STOP' in (out / 'fill-sheet.md').read_text()
+
+
+def test_auth_letter_map_never_fills_the_signature_and_pilot_job_has_no_guesses():
+    m = json.loads((HERE / 'pdf-maps' / 'rockville_homeowner_authorization.json').read_text())
+    assert 'Homeowners Signature' not in {f['acroform'] for f in m['fields']}
+    wf = _load('permit_workflow2', HERE / 'run_workflow.py')
+    facts = {'answers': dict(base()['answers'], owner_phone='(301) 555-0100')}
+    sets = wf.pdf_sets(facts)
+    assert 'owner_phone_area=301' in sets and 'owner_phone_line=0100' in sets
+    job = wf.pilot_job(facts)
+    assert job['street_address'] == '100 Sample Street' and job['parcel_id'] == '04-00000000'
+    assert 'contractor_name' not in job  # TBD is never passed on as a name

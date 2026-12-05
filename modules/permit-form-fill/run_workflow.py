@@ -39,6 +39,38 @@ level = _load('permit_level', HERE / 'level.py')
 
 # Interview field -> project_info.csv key, for handing answers to the PDF skill (inverse of the prefill map).
 TO_PROJECT_KEYS = {field: key for key, field in interview.PROJECT_INFO_KEYS.items()}
+# Interview answers the project file has no key for, passed to the PDF skill under these names.
+EXTRA_KEYS = {'tax_account': 'tax_account', 'owner_email': 'owner_email'}
+
+# Interview field -> Portal Pilot job key (Portal Pilot reads a flat job JSON; tests/test_mocks.py on the Dell).
+PILOT_KEYS = {'address': 'street_address', 'tax_account': 'parcel_id', 'description': 'scope_summary',
+              'est_cost': 'project_cost', 'mhic_number': 'mhic_license', 'agent_name': 'applicant_name',
+              'agent_email': 'applicant_email', 'owner_name': 'owner_name', 'owner_email': 'owner_email',
+              'owner_phone': 'owner_phone', 'area_sqft': 'work_area_sf', 'contractor_name': 'contractor_name'}
+
+
+def pilot_job(facts: dict) -> dict:
+    """The job file Portal Pilot fills from. Only values that passed the interview's checks; no guesses."""
+    answers = facts['answers']
+    job = {PILOT_KEYS[k]: v for k, v in answers.items() if k in PILOT_KEYS and isinstance(v, str) and v}
+    job['jurisdiction'] = 'City of Rockville, MD'
+    job['work_type'] = ', '.join(answers.get('work_kinds') or [])
+    job['project_name'] = (answers.get('address') or 'Permit') + ' - Residential permit'
+    return job
+
+
+def pdf_sets(facts: dict) -> list:
+    import re as _re
+    sets = []
+    for field, key in {**TO_PROJECT_KEYS, **EXTRA_KEYS}.items():
+        value = facts['answers'].get(field)
+        if isinstance(value, str) and value and value != 'TBD':
+            sets += ['--set', f'{key}={value}']
+    digits = _re.sub(r'[^0-9]', '', str(facts['answers'].get('owner_phone') or ''))
+    if len(digits) == 10:
+        sets += ['--set', f'owner_phone_area={digits[:3]}', '--set', f'owner_phone_prefix={digits[3:6]}',
+                 '--set', f'owner_phone_line={digits[6:]}']
+    return sets
 
 
 def run_level(facts: dict, work: Path) -> dict:
@@ -115,14 +147,12 @@ def pdf_drafts(facts, form_fill_dir, pdfs, project, out_dir):
     """Call the PDF skill once per form. Returns rows of {form, ok, output, log}."""
     script = Path(form_fill_dir) / 'scripts' / 'form_fill.py'
     rows = []
-    sets = []
-    for field, key in TO_PROJECT_KEYS.items():
-        value = facts['answers'].get(field)
-        if isinstance(value, str) and value and value != 'TBD':
-            sets += ['--set', f'{key}={value}']
+    sets = pdf_sets(facts)
     for pair in pdfs:
         name, _, blank = pair.partition('=')
         map_file = Path(form_fill_dir) / 'maps' / f'{name}.json'
+        if not map_file.is_file():
+            map_file = HERE / 'pdf-maps' / f'{name}.json'
         target = Path(out_dir) / f'{name} DRAFT.pdf'
         if not map_file.is_file() or not Path(blank).is_file():
             rows.append({'form': name, 'ok': False, 'output': None, 'log': 'map or blank form not found'})
@@ -172,7 +202,10 @@ def main(argv=None) -> int:
         steps['pdf_drafts'] = pdf_drafts(facts, args.form_fill, args.pdf, args.project, out)
     else:
         steps['pdf_drafts'] = 'not asked for'
-    steps['portal_fill'] = 'not wired yet: Portal Pilot takes fill-plan.json'
+    job = pilot_job(facts)
+    (out / 'portal-job.json').write_text(json.dumps(job, indent=1, ensure_ascii=False) + '\n', encoding='utf-8')
+    steps['portal_fill'] = ('portal-job.json written for Portal Pilot: portal_run with this job on the mgo-rockville map; '
+                            'it stops before Submit, then Portal Pilot Check reviews the run')
     workflow = {'submit': False, 'pay': False, 'sign': False, 'upload': False, 'steps': steps,
                 'next_for_owner': 'Review fill-sheet.md and any DRAFT PDFs. Sign, upload, submit and pay yourself.'}
     (out / 'workflow-receipt.json').write_text(json.dumps(workflow, indent=1, ensure_ascii=False) + '\n', encoding='utf-8')
